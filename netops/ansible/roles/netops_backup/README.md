@@ -42,6 +42,11 @@ None.
 
 ## Molecule Tests
 
+The unmanaged `default` driver is Molecule's built-in delegated implementation.
+Discovery is not qualification. The existing scenario contains unowned `/tmp`
+paths: do not run it unchanged in a shared environment. Inspect all targets and
+effects first; see [execution limits](../../../../docs/api/ansible.md#molecule-driver-discovery-not-platform-qualification).
+
 ```bash
 cd netops/ansible/roles/netops_backup
 molecule test

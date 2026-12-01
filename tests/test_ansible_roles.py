@@ -183,6 +183,15 @@ def test_molecule_yml_has_driver(role: str) -> None:
 
 
 @pytest.mark.parametrize("role", ROLE_NAMES)
+def test_molecule_uses_builtin_unmanaged_driver(role: str) -> None:
+    """Resolve the built-in delegated implementation by its registered name."""
+    mol = _load_yaml(ROLES_ROOT / role / "molecule/default/molecule.yml")
+    assert mol["driver"]["name"] == "default"
+    assert mol["driver"]["options"]["managed"] is False
+    assert mol["driver"]["options"]["ansible_connection_options"]["connection"] == "local"
+
+
+@pytest.mark.parametrize("role", ROLE_NAMES)
 def test_molecule_yml_has_platforms(role: str) -> None:
     mol = _load_yaml(ROLES_ROOT / role / "molecule/default/molecule.yml")
     assert "platforms" in mol, f"{role}/molecule/default/molecule.yml missing 'platforms'"

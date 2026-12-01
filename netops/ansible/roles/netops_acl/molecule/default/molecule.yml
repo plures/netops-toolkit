@@ -5,7 +5,7 @@ dependency:
   name: galaxy
 
 driver:
-  name: delegated
+  name: default
   options:
     managed: false
     ansible_connection_options:

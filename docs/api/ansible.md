@@ -1,5 +1,23 @@
 # `netops.ansible` — Ansible Integration
 
+## Molecule driver discovery (not platform qualification)
+
+The five role scenarios select `driver.name: default`, the built-in delegated
+implementation registered by both [Molecule 6.0.0](https://github.com/ansible/molecule/blob/v6.0.0/pyproject.toml)
+and [26.6.0](https://github.com/ansible/molecule/blob/v26.6.0/pyproject.toml).
+`delegated` names the implementation module, not its registered driver.
+Unmanaged/local options and lifecycle verification are unchanged; installing
+`molecule-plugins` is not necessary to discover this built-in driver.
+
+This discovery correction does **not** make the scenarios safe or qualified
+end-to-end. Inspect role/module calls before execution: pre-seeded health facts
+do not bypass the real `netops_facts` task, and backup fixtures contain unowned
+`/tmp` paths. Do not execute those unchanged against real devices or shared
+paths. A controlled fixture needs explicit owned paths and real stage/effect
+assertions; its success is not seven-area or container-tier acceptance.
+The registry still declares Molecule/plugin versions `qualification-required`,
+and `qualification.json` remains empty. Package ranges are not qualified tuples.
+
 ## Consumer examples in the source distribution
 
 `MANIFEST.in` explicitly selects these existing consumer examples for the

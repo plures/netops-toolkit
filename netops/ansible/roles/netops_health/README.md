@@ -48,6 +48,11 @@ None.
 
 ## Molecule Tests
 
+The unmanaged `default` driver is Molecule's built-in delegated implementation.
+Driver discovery is not end-to-end qualification. The existing pre-seeded
+facts do not bypass the role's real module call. Inspect controlled targets and
+owned output paths before running; see [execution limits](../../../../docs/api/ansible.md#molecule-driver-discovery-not-platform-qualification).
+
 ```bash
 cd netops/ansible/roles/netops_health
 molecule test
