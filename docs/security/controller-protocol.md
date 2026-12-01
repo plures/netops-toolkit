@@ -15,6 +15,11 @@ Private anonymous input is one bounded length-prefixed strict UTF-8 JSON frame.
 Malformed, duplicate, truncated, oversized, replayed, expired and wrong-scope
 messages fail closed before broker/device I/O. Separate owned control/cancel
 never uses credential-bearing environment, argv, inventory or secret files.
+Occurrence handles must also be unique across selected targets: duplicate
+handles reject with `credential-scope-invalid` during envelope parsing, before
+broker startup. Existing host and action-client uniqueness checks remain;
+their downstream rejection is not a substitute for validating worker input
+before owned socket/file creation.
 Worker budgets are readiness-start/request-start anchored and only shrink;
 unrelated clock origins and delayed messages cannot renew consent.
 

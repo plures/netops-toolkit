@@ -1,5 +1,24 @@
 # Private controller implementation checkpoint (S02; not qualification)
 
+## Unique private occurrence handles
+
+`worker._parse_envelope` rejects repeated occurrence handles even when the
+selected target identities are distinct. The broker's sequence, content and
+result maps, and the action client's handles, are keyed by occurrence identity;
+target uniqueness alone cannot prevent those entries from aliasing. Rejection
+uses the existing `credential-scope-invalid` reason before broker startup or
+device I/O. Distinct handles for distinct selected targets remain valid.
+The host control constructor and downstream action client already reject
+duplicate handles. Those checks are unchanged; the correction closes the
+worker-input gap before broker setup rather than claiming a demonstrated
+host-authority bypass or device mutation.
+
+The focused regression exercises the actual strict frame encoder/decoder and
+envelope parser with two selected targets. This is a private Python validation
+correction under S02 / AC-006 / SC-06, not new authority, an evaluator change,
+or real Ansible/fork/WSL qualification. Full S02 and downstream acceptance
+remain pending independent evidence and review.
+
 ## Nov 21 same-sample CPU consistency and cold native controls
 
 The shared producer/callback numeric validator now rejects PAN-OS `user` +

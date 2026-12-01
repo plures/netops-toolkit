@@ -151,6 +151,37 @@ def test_valid_private_frame_and_exact_selected_scope(envelope):
     assert parsed.credentials["targets"][0]["fields"]["password"] == SECRET
 
 
+@pytest.mark.parametrize("duplicate_handle", [True, False], ids=["duplicate", "distinct"])
+def test_target_occurrence_handles_are_unique_before_broker_start(envelope, duplicate_handle):
+    value = deepcopy(envelope)
+    second_id = "second-selected-target"
+    value["request"]["scope"]["target_ids"].append(second_id)
+    for section in ("scope", "credentials"):
+        second = deepcopy(value[section]["targets"][0])
+        second["target_id"] = second_id
+        value[section]["targets"].append(second)
+    second_intent = deepcopy(value["intents"][0])
+    second_intent["binding"]["target_id"] = second_id
+    if not duplicate_handle:
+        second_intent["binding"]["occurrence_id"] = "collect-1"
+    value["intents"].append(second_intent)
+    framed = _decode_frame(_encode_frame(value))
+
+    if duplicate_handle:
+        with pytest.raises(ProtocolError) as caught:
+            _parse_envelope(framed, NONCE)
+        assert caught.value.reason is c.ReasonCode.CREDENTIAL_SCOPE_INVALID
+        assert SECRET not in str(caught.value)
+    else:
+        parsed = _parse_envelope(framed, NONCE)
+        assert [binding.target_id for binding, _ in parsed.intents] == [
+            value["scope"]["targets"][0]["target_id"], second_id,
+        ]
+        assert [binding.occurrence_id for binding, _ in parsed.intents] == [
+            "collect-0", "collect-1",
+        ]
+
+
 @pytest.mark.parametrize("change", [
     "unknown-field", "unknown-target", "task", "port-bool", "extra-credential",
     "missing-credential", "route", "jump", "nonce", "version", "sequence", "kind", "duplicates",

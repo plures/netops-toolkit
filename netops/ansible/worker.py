@@ -109,6 +109,7 @@ def _parse_envelope(value: object, nonce: str) -> _Envelope:
     mutations: dict[str, dict[str, object]] = {}
     health: dict[str, dict[str, object]] = {}
     selected_ids: set[str] = set()
+    occurrence_ids: set[str] = set()
     allowed_kinds = c.capability(request.operation).effects
     for target, intent in zip(targets, intents):
         if type(target) is not dict:
@@ -130,6 +131,7 @@ def _parse_envelope(value: object, nonce: str) -> _Envelope:
             or binding.phase != "credential" or binding.sequence != 0
             or binding.target_id not in request.scope.target_ids
             or binding.target_id in selected_ids
+            or binding.occurrence_id in occurrence_ids
             or (kind in ("apply", "rollback") and request.mode not in (c.Mode.APPLY, c.Mode.ROLLBACK))
         ):
             raise ProtocolError(c.ReasonCode.CREDENTIAL_SCOPE_INVALID)
@@ -149,6 +151,7 @@ def _parse_envelope(value: object, nonce: str) -> _Envelope:
             health[binding.occurrence_id] = _HealthSelection.parse(task["health"]).wire()
         parsed.append((binding, kind))
         selected_ids.add(binding.target_id)
+        occurrence_ids.add(binding.occurrence_id)
     credentials = _validate_private_payload(item["credentials"], scope)
     for selected in targets:
         assert isinstance(selected, dict)
