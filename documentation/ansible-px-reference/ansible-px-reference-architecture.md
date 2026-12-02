@@ -1,5 +1,33 @@
 # Build-only canonical PX adapter and private parse diagnostic
 
+## Reproducible policy delivery bytes
+
+The original producer hashes the exact source/contracts bytes and emits
+LF-terminated JSON, including the bytes authenticated by `content_digest`.
+The four exact paths in `.gitattributes` therefore require LF in checkouts and
+Git archives, independently of inherited `core.autocrlf`. Runtime loading must
+not normalize or repair these bytes: its strict source pins, bundle identity
+and internal digest checks remain unchanged.
+
+Generate both `bundle.json` and `canonical-corpus.json` from canonical LF PX
+inputs with the original build-only adapter:
+
+```text
+ansible-px-reference --source netops/ansible/policy/ansible_molecule.px --contracts netops/ansible/policy/ansible_molecule.contracts.px --emit-dir EMPTY_EXISTING_DIRECTORY
+```
+
+Use the pinned canonical revision declared below and the actual qualified
+local executable, not an evaluator substitute or a runtime compiler. Generate
+twice into separate empty directories, compare both outputs byte-for-byte,
+then copy the exact producer outputs to their existing package/test paths.
+Never edit generated source pins, internal digests or corpus headers by hand.
+Compare archive and locally built wheel resource bytes to the same canonical
+inputs and output; a passing hybrid workspace alone is insufficient. In the
+observed predecessor, CRLF PX plus LF JSON loaded locally while raw Git LF PX
+did not match the generated CRLF source pins. Historical qualification does
+not transfer to the regenerated identities, and local wheel coherence is not
+publisher or installed-platform qualification.
+
 ## Owned generate output and factual terminal uninstall correction (Nov 20)
 
 The existing `compare.generate` output contract now has its own canonical

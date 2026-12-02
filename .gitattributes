@@ -1,0 +1,5 @@
+# The original compiler authenticates exact PX bytes and emits LF JSON bytes.
+netops/ansible/policy/ansible_molecule.px text eol=lf
+netops/ansible/policy/ansible_molecule.contracts.px text eol=lf
+netops/ansible/policy/bundle.json text eol=lf
+tests/policy/canonical-corpus.json text eol=lf
