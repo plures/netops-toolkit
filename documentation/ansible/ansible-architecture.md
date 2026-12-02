@@ -1,5 +1,23 @@
 # Ansible source-example packaging contract
 
+## Operation-owned Ansible configuration
+
+The broker exclusively creates an empty `ansible.cfg` (0600) beneath its unique
+0700 operation directory. Before runner launch, bootstrap checks the recorded
+device/inode, regular-file type, empty size, mode and single link. Missing,
+modified or replaced configuration fails before launch; setup errors do not
+permit native work. The runner's explicit `ANSIBLE_CONFIG` selects this file,
+not `/dev/null` (which Ansible rejects for lacking a supported suffix).
+The isolated interpreter, fixed environment and `/` cwd are unchanged; no
+user configuration is selected or copied.
+
+After runner teardown the broker checks the same ownership contract before
+unlinking this exact file. Tampering or failed removal is a cleanup failure,
+not permission to recursively delete unknown residue. Existing primary failure,
+cancellation and cleanup precedence remains intact. Windows-hosted mock-launch
+and filesystem tests do not establish installed Linux dispatch or platform
+qualification; independent fresh installed-runner verification remains required.
+
 ## Missing worker results after cancellation
 
 The original worker classifies only missing **unissued** results with a

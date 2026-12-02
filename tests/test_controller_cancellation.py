@@ -5,6 +5,7 @@ import json
 import os
 import pickle
 import runpy
+import stat
 import sys
 import threading
 import time
@@ -53,12 +54,93 @@ NONCE = "c" * 64
 SECRET = "SYNTHETIC-S02-must-not-leak"
 
 
+def test_runner_uses_owned_cfg_not_user_configuration(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setenv("ANSIBLE_CONFIG", "untrusted-user.cfg")
+    monkeypatch.setenv("PYTHONPATH", "untrusted-user-modules")
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda *args, **kwargs: calls.append(
+        (args, kwargs),
+    ))
+    worker._launch_runner(17, SimpleNamespace(concurrency=2), tmp_path)
+    args, launch = calls[0]
+    assert args[0][:4] == (sys.executable, "-I", "-m", "netops.ansible.controller_runner")
+    assert launch["env"]["ANSIBLE_CONFIG"] == str(tmp_path / "ansible.cfg")
+    assert launch["env"]["ANSIBLE_HOME"] == str(tmp_path)
+    assert "PYTHONPATH" not in launch["env"]
+    assert launch["cwd"] == "/" and launch["shell"] is False
+    assert launch["pass_fds"] == (17,) and launch["close_fds"] is True
+
+
+@pytest.mark.parametrize("tamper", [
+    "none", "missing", "content", "replaced", "mode", "link", "symlink",
+])
+def test_owned_empty_config_validation_and_cleanup(monkeypatch, tmp_path, tamper):
+    broker = _WorkerBroker(tmp_path, {}, (), None, SimpleNamespace(revoke=lambda: None), 1)
+    broker._directory = tmp_path / "owned"
+    broker._directory.mkdir()
+    config = broker._directory / "ansible.cfg"
+    broker._prepare_config()
+    assert config.read_bytes() == b""
+    assert broker._owned_config is not None
+    with pytest.raises(FileExistsError):
+        broker._prepare_config()
+    (broker._directory / "broker").touch()
+    # Model POSIX metadata on Windows; use real operation-local file I/O.
+    original = Path.lstat
+
+    def metadata(path, *args, **kwargs):
+        info = original(path, *args, **kwargs)
+        if path != config:
+            return info
+        fields = list(info)
+        fields[0] = stat.S_IFREG | (0o644 if tamper == "mode" else 0o600)
+        if tamper == "symlink":
+            fields[0] = stat.S_IFLNK | 0o600
+        if tamper == "replaced":
+            fields[1] += 1
+        if tamper == "link":
+            fields[3] = 2
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(Path, "lstat", metadata)
+    if tamper == "missing":
+        config.unlink()
+    elif tamper == "content":
+        config.write_bytes(b"[defaults]\n")
+    if tamper == "none":
+        broker._bootstrap()
+        assert broker.close().status == "succeeded"
+        assert not broker._directory.exists()
+    else:
+        with pytest.raises((ProtocolError, OSError)):
+            broker._bootstrap()
+        assert broker.close().status == "failed"
+        assert broker._directory.exists()
+        assert config.exists() is (tamper != "missing")
+
+
+def test_config_setup_failure_does_not_adopt_existing_file(monkeypatch, tmp_path):
+    broker = _WorkerBroker(tmp_path, {}, (), None, SimpleNamespace(revoke=lambda: None), 1)
+    broker._directory = tmp_path
+    config = tmp_path / "ansible.cfg"
+    config.write_bytes(b"untrusted")
+    with pytest.raises(FileExistsError):
+        broker._prepare_config()
+    assert broker._owned_config is None
+    with pytest.raises(ProtocolError):
+        broker._bootstrap()
+    assert config.read_bytes() == b"untrusted"
+
+
 @pytest.mark.parametrize("case,expected,exit_code", [
     ("unissued", "cancelled", 130),
     ("issued", "failed", 5),
     ("completed", "partial", 4),
     ("cleanup", "failed", 5),
     ("control-lost", "blocked", 3),
+    ("config-setup", "blocked", 3),
+    ("config-tampered", "blocked", 3),
+    ("config-cleanup", "failed", 5),
 ])
 def test_worker_missing_result_cancellation_preserves_safety_precedence(
     monkeypatch, envelope, case, expected, exit_code,
@@ -83,9 +165,12 @@ def test_worker_missing_result_cancellation_preserves_safety_precedence(
                           for item, _ in intents}
 
         def start(self):
-            pass
+            if case in ("config-setup", "config-cleanup"):
+                raise OSError("synthetic-config-setup")
 
         def _bootstrap(self):
+            if case == "config-tampered":
+                raise ProtocolError(c.ReasonCode.HANDOFF_INVALID)
             return {"protocol": 1}
 
         def results(self):
@@ -93,7 +178,9 @@ def test_worker_missing_result_cancellation_preserves_safety_precedence(
 
         def close(self):
             closed.append("broker")
-            return c.CleanupOutcome("failed" if case == "cleanup" else "succeeded")
+            return c.CleanupOutcome(
+                "failed" if case in ("cleanup", "config-cleanup") else "succeeded",
+            )
 
     class ChildIo:
         returncode = None
@@ -110,6 +197,7 @@ def test_worker_missing_result_cancellation_preserves_safety_precedence(
             return self.returncode
 
     def launch(read_fd, selected, directory):
+        assert not case.startswith("config-")
         if case == "control-lost":
             raise ProtocolError(c.ReasonCode.CONTROL_LOST)
         child = ChildIo()
@@ -132,24 +220,28 @@ def test_worker_missing_result_cancellation_preserves_safety_precedence(
     )
     outcome = c.OperationOutcome.from_json(json.dumps(sent[-1]["outcome"]).encode())
     assert process_exit == 0 and source.closed
-    assert closed == (["broker"] if case == "control-lost" else ["runner", "broker"])
+    setup_failed = case == "control-lost" or case.startswith("config-")
+    assert closed == (["broker"] if setup_failed else ["runner", "broker"])
     assert [item["kind"] for item in sent] == ["ready", "result"]
     missing = outcome.targets[-1]
     assert missing.attempted is (case == "issued")
     assert missing.remote_state == ("uncertain" if case == "issued" else "unchanged")
-    assert outcome.cleanup.status == ("failed" if case == "cleanup" else "succeeded")
+    assert outcome.cleanup.status == (
+        "failed" if case in ("cleanup", "config-cleanup") else "succeeded"
+    )
     if case == "completed":
         assert outcome.targets[0] == completed
     if case == "issued":
         assert missing.errors[0].reason == c.ReasonCode.REMOTE_STATE_UNCERTAIN
     else:
         assert missing.errors[0].reason == (
-            c.ReasonCode.CONTROL_LOST if case == "control-lost" else c.ReasonCode.CANCELLED
+            c.ReasonCode.HANDOFF_INVALID if case.startswith("config-")
+            else c.ReasonCode.CONTROL_LOST if case == "control-lost" else c.ReasonCode.CANCELLED
         )
     assert outcome.status.value == expected
     assert outcome.exit_code == exit_code
     assert missing.status.value == (
-        "failed" if case == "issued" else "blocked" if case == "control-lost" else "cancelled"
+        "failed" if case == "issued" else "blocked" if setup_failed else "cancelled"
     )
 
 

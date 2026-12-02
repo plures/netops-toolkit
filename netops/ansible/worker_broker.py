@@ -140,6 +140,7 @@ class _WorkerBroker:
         self._listener: socket.socket | None = None
         self._directory: Path | None = None
         self._owned_tmp: tuple[int, int] | None = None
+        self._owned_config: tuple[int, int] | None = None
         self._thread: threading.Thread | None = None
         self._handlers: set[threading.Thread] = set()
         self._slots = threading.BoundedSemaphore(2 * concurrency)
@@ -173,6 +174,7 @@ class _WorkerBroker:
         temporary.mkdir(mode=0o700)
         info = temporary.lstat()
         self._owned_tmp = (info.st_dev, info.st_ino)
+        self._prepare_config()
         self._listener = socket.socket(_unix_family(), socket.SOCK_STREAM)
         self._listener.bind(str(self._directory / "broker"))
         os.chmod(self._directory / "broker", 0o600)
@@ -181,9 +183,21 @@ class _WorkerBroker:
         self._thread = threading.Thread(target=self._serve, name="netops-private-broker", daemon=True)
         self._thread.start()
 
+    def _prepare_config(self) -> None:
+        assert self._directory is not None
+        config_fd = os.open(
+            self._directory / "ansible.cfg", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600,
+        )
+        try:
+            info = os.fstat(config_fd)
+            self._owned_config = (info.st_dev, info.st_ino)
+        finally:
+            os.close(config_fd)
+
     def _bootstrap(self) -> dict[str, object]:
         if self._directory is None:
             raise ProtocolError()
+        self._check_config()
         return {
             "protocol": 1, "socket": str(self._directory / "broker"), "auth": self._auth,
             "intents": [{
@@ -194,6 +208,17 @@ class _WorkerBroker:
                    if binding.occurrence_id in self._health else {}),
             } for binding, kind in self._intents],
         }
+
+    def _check_config(self) -> None:
+        if self._directory is None or self._owned_config is None:
+            raise ProtocolError()
+        info = (self._directory / "ansible.cfg").lstat()
+        if (
+            (info.st_dev, info.st_ino) != self._owned_config
+            or not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_size != 0 or info.st_nlink != 1
+        ):
+            raise ProtocolError(c.ReasonCode.HANDOFF_INVALID)
 
     def _serve(self) -> None:
         assert self._listener is not None
@@ -368,6 +393,9 @@ class _WorkerBroker:
         self._auth = ""
         if self._directory is not None:
             try:
+                if self._owned_config is not None:
+                    self._check_config()
+                    (self._directory / "ansible.cfg").unlink()
                 temporary = self._directory / "ansible-tmp"
                 if self._owned_tmp is not None:
                     info = temporary.lstat()
@@ -382,7 +410,7 @@ class _WorkerBroker:
                     temporary.rmdir()
                 (self._directory / "broker").unlink()
                 self._directory.rmdir()
-            except OSError:
+            except (OSError, ProtocolError):
                 failed = True
         return c.CleanupOutcome(
             "failed" if failed else "succeeded", errors=(c.SafeError(

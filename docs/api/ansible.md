@@ -1833,3 +1833,15 @@ pending the coordinator-owned executable policy intent: the current packaged
 compare rule provides only factual `record_outcome`, not `request_effect(save)`.
 No host conversion of factual success into authority is made.
 
+# Managed controller configuration isolation
+
+Managed workers use an operation-owned, exclusively created empty `ansible.cfg`
+with mode 0600 under the private operation directory. Its identity, empty size,
+file type, mode and link count are checked before runner launch and cleanup.
+Missing or tampered configuration blocks launch; failed setup/cleanup preserves
+the existing safe outcome contracts and never grants native admission.
+The fixed isolated environment and `/` working directory are unchanged; user
+configuration is neither selected nor copied. A correctly suffixed file is
+required because Ansible rejects `ANSIBLE_CONFIG=/dev/null` before host admission.
+This correction alone does not qualify installed execution or I02/S02.
+

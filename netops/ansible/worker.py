@@ -206,6 +206,7 @@ def _run_private(
     try:
         with observations.span("worker.broker", envelope.request.operation_id):
             broker.start()
+            bootstrap = broker._bootstrap()
         assert broker._directory is not None
         read_fd, write_fd = os.pipe()
         # Fixed installed interpreter and module; no playbook, module, callback
@@ -226,7 +227,7 @@ def _run_private(
         with observations.span("worker.auth", envelope.request.operation_id):
             with os.fdopen(write_fd, "wb", closefd=True) as auth:
                 write_fd = None
-                auth.write(_encode_frame(broker._bootstrap()))
+                auth.write(_encode_frame(bootstrap))
         # Periodic private liveness messages only check authority; they never
         # carry budgets or renew consent. The host watchdog remains independent.
         with observations.span("worker.wait", envelope.request.operation_id):
@@ -325,7 +326,7 @@ def _launch_runner(
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             env={
                 "LANG": "C.UTF-8", "PYTHONNOUSERSITE": "1",
-                "ANSIBLE_CONFIG": "/dev/null", "ANSIBLE_HOME": str(directory),
+                "ANSIBLE_CONFIG": str(directory / "ansible.cfg"), "ANSIBLE_HOME": str(directory),
                 "ANSIBLE_LOCAL_TEMP": str(directory / "ansible-tmp"),
                 "ANSIBLE_LOAD_CALLBACK_PLUGINS": "0", "ANSIBLE_CALLBACKS_ENABLED": "",
             }, cwd="/", shell=False,
