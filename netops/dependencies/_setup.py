@@ -867,12 +867,17 @@ def _host(
     )
 
 
-def _main(argv: list[str] | None = None, *, _metadata: _Metadata | None = None) -> int:
+def _main(
+    argv: list[str] | None = None, *, _metadata: _Metadata | None = None,
+    _ask: Callable[[str], str] | None = None,
+    _display: Callable[[str], None] | None = None,
+) -> int:
     parser = argparse.ArgumentParser(description="Review protected user-local toolkit setup.")
-    parser.add_argument("action", nargs="?", choices=("plan", "install", "update", "resume",
-                                                    "verify", "restore", "uninstall"),
+    parser.add_argument("action", nargs="?", choices=("plan", "install", "apply", "update", "resume",
+                                                    "verify", "status", "restore", "uninstall"),
+                        help="apply is guided install; status is consuming-context verify",
                         default="install")
-    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--root", type=Path, help="Selected owned root (default: user-local toolkit state)")
     parser.add_argument("--plan-file", type=Path)
     parser.add_argument("--capability", action="append", default=[])
     parser.add_argument("--companion", action="append", default=[])
@@ -881,10 +886,16 @@ def _main(argv: list[str] | None = None, *, _metadata: _Metadata | None = None) 
     parser.add_argument("--generation-id")
     parser.add_argument("--installation-id")
     args = parser.parse_args(argv)
+    display = _display if _display is not None else print
     try:
-        return _execute(args, _Review(input, print), _metadata)
+        if args.root is None:
+            from netops.ansible.artifacts import selected_state_root
+
+            args.root = selected_state_root()
+        args.action = {"apply": "install", "status": "verify"}.get(args.action, args.action)
+        return _execute(args, _Review(_ask if _ask is not None else input, display), _metadata)
     except _UnsupportedMigration:
-        print(c.canonical_bytes(c.public_object({
+        display(c.canonical_bytes(c.public_object({
             "status": "NeedsInput", "reason": "unsupported-known-root-migration",
             "effects_performed": (), "consent_issued": False,
             "choices": ("preserve-existing-root", "choose-new-empty-user-owned-root-and-replan",
@@ -894,13 +905,13 @@ def _main(argv: list[str] | None = None, *, _metadata: _Metadata | None = None) 
         return 3
     except (c.ContractError, ArtifactError, AuthorizationError, RegistryError, OSError,
             ValueError, KeyError, TypeError, EOFError):
-        print(
+        display(
             "Setup did not complete. Preserve this root and prior generations. "
             "Review exact local pins, platform and owned metadata, then replan with fresh consent."
         )
         return 3
     except KeyboardInterrupt:
-        print("Setup cancelled; owned partial state is retained for explicit recovery.")
+        display("Setup cancelled; owned partial state is retained for explicit recovery.")
         return 130
 
 

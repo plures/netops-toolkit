@@ -905,7 +905,7 @@ logged; no new telemetry backend or service is required.
 | mkdocstrings | native | pypi:mkdocstrings | >=0.25 | native.core |
 | mkdocs-autorefs | native | pypi:mkdocs-autorefs | >=1.0 | native.core |
 
-Registry/manifest digest: `6e4ffae501ee5ebf60dfeafce565aa0681680011f8b0586e7f53b3ac115c90fa`.
+Registry/manifest digest: `a1993d5b92ce22212fefa31a135c3ae0c89b7d50683c219179b223f1809292bc`.
 
 Exact export and reduced-mode requirements (native Python baseline also applies):
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import cast
 
@@ -173,11 +174,18 @@ class SetupMetadata:
         )
 
 
-def main(argv: list[str] | None = None, *, metadata: SetupMetadata | None = None) -> int:
+def main(
+    argv: list[str] | None = None, *, metadata: SetupMetadata | None = None,
+    ask: Callable[[str], str] | None = None,
+    display: Callable[[str], None] | None = None,
+) -> int:
     """Diagnose first-run prerequisites or review an explicit owned lifecycle action."""
     if metadata is not None and type(metadata) is not SetupMetadata:
         raise TypeError("Setup metadata requires the trusted typed composition.")
-    return _main(argv, _metadata=metadata._metadata() if metadata is not None else None)
+    return _main(
+        argv, _metadata=metadata._metadata() if metadata is not None else None,
+        _ask=ask, _display=display,
+    )
 
 
 if __name__ == "__main__":

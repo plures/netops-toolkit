@@ -89,6 +89,15 @@ class TestResolveJumpHostParams:
 class TestDeviceConnectionWithoutJumpHost:
     """Regression: behavior with no jump_host set must be identical to today."""
 
+    @pytest.fixture(autouse=True)
+    def no_active_bastion(self, monkeypatch, tmp_path):
+        from netops.core.bastion import _read_state
+
+        state = tmp_path / "not-created-bastion" / "active.json"
+        assert not state.parent.exists()
+        monkeypatch.setenv("NETOPS_BASTION_STATE", str(state))
+        assert _read_state() is None
+
     @patch("netmiko.ConnectHandler")
     def test_no_jump_host_does_not_open_paramiko_channel(self, mock_connect_handler):
         mock_connect_handler.return_value = MagicMock()
@@ -113,6 +122,20 @@ class TestDeviceConnectionWithoutJumpHost:
         conn.connect()
         conn.disconnect()
         mock_connection.disconnect.assert_called_once()
+
+    @patch("netmiko.ConnectHandler")
+    def test_storage_proof_failure_never_falls_back_to_direct_connection(self, mock_connect_handler):
+        params = ConnectionParams(host="10.0.0.1", username="admin", password="pw")
+        conn = DeviceConnection(params)
+        with patch(
+            "netops.core.bastion._read_state",
+            side_effect=OSError("protected-storage-owner"),
+        ), patch("paramiko.SSHClient") as mock_ssh_client:
+            with pytest.raises(OSError, match="protected-storage-owner"):
+                conn.connect()
+        mock_connect_handler.assert_not_called()
+        mock_ssh_client.assert_not_called()
+        assert conn._jump_client is None
 
 
 class TestDeviceConnectionWithJumpHost:

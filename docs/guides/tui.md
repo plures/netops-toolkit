@@ -54,6 +54,7 @@ focused device.
 | `v` | Manage credentials |
 | `o` | Open settings |
 | `j` | Manage the active bastion |
+| `Ctrl+N` | Explicit Ansible companions and guided setup |
 | `a` | Add a device to the inventory manually |
 | `e` | Edit the focused inventory device |
 | `Ctrl+E` | Export inventory to CSV |
@@ -62,6 +63,37 @@ focused device.
 | `c` | Fetch the focused device's running configuration |
 | `Esc` | Close a detail pane or modal |
 | `q` | Quit |
+
+## Explicit companion catalog and setup
+
+`Ctrl+N` opens a separate scrollable catalog/request/setup screen. Existing scan,
+health, backup, push and vault actions remain native. The catalog exposes all
+twenty operations across seven areas, with the original unqualified/readiness
+guidance. It does not probe, install, unlock the vault or select production
+devices on opening.
+
+Select an operation and a nonsecret version-1 request JSON file to run that
+request's declared mode. The same checked loader, hydration, `WorkflowService`
+planner/outcome and canonical target order are used by CLI and Textual. Plans,
+preconditions, per-target results and the exact non-success exit are shown in
+the terminal-safe log. Work executes in Textual workers, not the UI thread.
+The default screen has no composed qualified controller/admission host;
+effectful requests remain truthfully blocked. No host readiness or seven-area
+execution acceptance is implied by displaying this screen.
+
+Setup offers full-toolkit plan/apply/status/resume/restore/uninstall, optional
+enhanced-tier selection, a selected root (or the existing user-local default),
+and explicit continuation/installation/generation identifiers. It invokes the
+original setup owner in a worker. That owner sends its exact plan and individual
+challenge through a separate response modal; typing a response is not a
+reusable approval. Decline/close/EOF is non-success, not affirmative consent.
+An unanswered prompt has a bounded five-minute wait. Separate consequential
+prompts remain separate; no CLI-style blanket `--yes` exists.
+
+The plan/outcome log is not an output artifact or a protected recovery store.
+No settings are merged into inventory, and companion setup does not change
+native device selection. Installed/platform qualification and complete
+controller composition remain independent outstanding requirements.
 
 ## Add or correct inventory manually
 
@@ -137,6 +169,11 @@ screen instead of leaving an unexplained "unlock" error.
 Network operations run in the background. Errors and progress are written to
 the screen's log area. A failed operation or contained UI error keeps the TUI
 open so you can continue working on other devices.
+
+In companion setup, Decline, Escape, closing the prompt, or its five-minute
+timeout cancels the guided action instead of accepting a saved selection.
+An explicit empty response still accepts the displayed default; selections
+are never installation consent.
 
 For scanner details such as file formats, output, merge behavior, and network
 requirements, see [Network Scanner](scan.md). For settings stored by the TUI,

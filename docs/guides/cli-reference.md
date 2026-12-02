@@ -40,9 +40,64 @@ netops <command> [options]
 | `diff` | `netops.change.diff` |
 | `tui` | Optional Textual TUI |
 | `bastion` | Active bastion management |
+| `report` | Saved native/companion report rendering |
+| `setup` | Existing full-toolkit dependency setup and lifecycle |
+| `ansible` | Explicit seven-area `WorkflowService` adapters |
 
-`netops report` is currently not a working command-line entry point. Use the
-[report Python API](../api/report.md) or `python -m netops.report.health_dashboard`.
+## Explicit companions and guided setup
+
+```console
+netops ansible catalog --json
+netops ansible scan --help
+netops ansible inventory validate --request selected-request.json --json
+netops ansible compare compare --request selected-request.json --mode preview --json
+netops setup plan
+netops setup apply --root C:\Users\operator\AppData\Local\netops-toolkit
+netops setup status --root C:\Users\operator\AppData\Local\netops-toolkit
+```
+
+All twenty operations in the shared catalog are discoverable under `scan`,
+`inventory`, `vault`, `config`, `health`, `compare`, and `report`. These are
+explicit companions, never replacements for native commands. Requests use the
+strict version-1 Python schema, including policy/context identities and ordered
+scope. Input refs explicitly select local nonsecret files; JSON/YAML is selected
+by suffix, except comparison inputs which are text. Bound source digests must
+match. File paths are interpreted from the process working directory, not the
+request file's directory. The loader uses the original `parser-1`/`vendor-1`
+native autodetection convention; it does not invent observations.
+
+`--mode`, when supplied, must match the request rather than silently changing
+its intent. Both display modes retain the complete canonical shared schema and
+target order. Preview/check performs checked read-only hydration followed by
+the original pure planner, without logging/bootstrap, connections or output
+writes. Plans can contain explicit unmet preconditions; a valid plan is not
+execution success or readiness. Invalid input returns 2, and execution preserves
+the shared outcome exit categories (3 blocked, 4 partial, 5 failed, 6 unsupported,
+130 cancelled). No exception text or selected input bytes are echoed.
+
+The CLI's default composition loads the real packaged policy for planning but
+does **not** compose a qualified controller/admission host. Effectful requests
+therefore retain the original service's blocked outcomes, including every
+selected target, rather than silently executing natively. This remains an
+execution-composition gap, not full seven-area delivery or platform qualification.
+The internal CLI/Textual adapters can consume an already composed original
+`WorkflowService`; no JSON field, command flag or catalog supplies a host/grant.
+
+`setup` delegates to the existing dependency authority. With no action it uses
+the original guided `install`; `apply` is an explicit alias of that same guided
+installation, and `status` aliases consuming-context `verify`. Existing
+`plan`, `install`, `update`, `verify`, `resume`, `restore`, and `uninstall`
+spellings remain available. An omitted root uses the existing platform-specific
+user-local state-root owner. `--help` describes scope, enhanced-tier selection,
+checkpoints and exact generation/installation identifiers.
+
+Setup remains full-toolkit by default. Displaying a plan or declining/EOF at a
+prompt never authorizes provisioning; incomplete scope keeps non-success.
+Consequential changes retain separate original prompts and private grants.
+Resume/checkpoint restores selection, not consent. Restore/uninstall still use
+the original ownership and exact-plan checks. No reusable `--yes`, password,
+arbitrary executable or new installation policy is added. CLI setup and companion
+entrypoints do not initialize the central log merely to display/validate a plan.
 
 ## Discovery
 

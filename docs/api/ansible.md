@@ -1,5 +1,37 @@
 # `netops.ansible` — Ansible Integration
 
+## Explicit CLI and Textual adapters
+
+`netops ansible catalog --json` exposes the original `CapabilityCatalog`.
+`netops ansible <area> <operation> --request FILE [--mode MODE] [--json]`
+uses the original strict `OperationRequest`, explicit read-only input hydration,
+and shared `WorkflowService.preview/execute` methods. All twenty operations in
+seven areas are generated from the same capability declarations. JSON output
+is the full canonical existing plan/outcome, not a second result DTO.
+`--mode` asserts the mode in the request and cannot silently rewrite it.
+
+The default public composition supports real pure planning, with native
+compare/inventory/report projections and explicit unmet preconditions. It
+does not reconstruct a qualified controller/admission host or authorization
+from request JSON. Effectful requests retain the shared owner's complete blocked
+outcome/exit 3. This is a remaining execution-composition limitation, not
+full companion execution, installed qualification, or a native fallback.
+
+`netops setup` exposes the existing full-toolkit dependency authority.
+`netops.setup.main` retains `metadata` and now optionally accepts typed
+`ask(prompt)->str` and `display(message)->None` keyword interactions for Textual.
+Defaults remain console input/output. These callbacks transport individual
+exact challenges/responses; the original lifecycle broker alone issues private
+grants. An omitted root uses the existing platform state-root owner; `apply`
+and `status` explicitly alias original guided `install` and `verify`.
+
+Textual `Ctrl+N` opens the separate catalog/request/setup screen. Workers use
+the same adapter and setup interaction. Prompt decline/EOF/timeout cannot
+become consent; each prompt has its own response channel so late responses
+cannot approve a later plan. Native buttons, vault ownership, inventory storage,
+and outcome ordering remain unchanged. See the [CLI guide](../guides/cli-reference.md)
+and [TUI guide](../guides/tui.md) for precise file loading and remaining limits.
+
 ## Quiet controller callbacks
 
 The isolated runner selects the packaged `netops_quiet` stdout plugin by name
@@ -1866,6 +1898,11 @@ The fixed isolated environment and `/` working directory are unchanged; user
 configuration is neither selected nor copied. A correctly suffixed file is
 required because Ansible rejects `ANSIBLE_CONFIG=/dev/null` before host admission.
 This correction alone does not qualify installed execution or I02/S02.
+
+Public CLI and Textual selected inputs preserve the shared hydration limits:
+1 MiB per input and 16 MiB combined. The aggregate budget is checked as each
+selected input is loaded, before hydration; request JSON remains limited to
+1 MiB independently.
 
 The fixed runner explicitly trusts only its source-owned `{{ netops_handle }}`
 expression when `ansible.template.trust_as_template` exists. Older supported

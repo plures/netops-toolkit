@@ -1705,6 +1705,7 @@ class NetopsTUI(App):
         Binding("o", "settings", "Settings"),
         Binding("f", "diff", "Config Diff"),
         Binding("j", "bastion", "Bastion"),
+        Binding("ctrl+n", "companions", "Ansible / Setup"),
         Binding("a", "add_inventory", "Add device"),
         Binding("e", "edit_inventory", "Edit device"),
         Binding("ctrl+e", "export", "Export CSV"),
@@ -1771,6 +1772,12 @@ class NetopsTUI(App):
             classes="status-bar",
         )
         yield Footer()
+
+    def action_companions(self) -> None:
+        """Open explicit companions/setup without changing native engines."""
+        from netops.tui._companions import _CompanionScreen
+
+        self.push_screen(_CompanionScreen())
 
     def on_error(self, event) -> None:
         """Global error handler — display errors, never crash."""

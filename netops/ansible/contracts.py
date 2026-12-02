@@ -30,6 +30,7 @@ from .policy.contracts import (
 from .policy.loader import validate_identity
 
 MAX_CONTENT_BYTES = 1048576
+MAX_TOTAL_CONTENT_BYTES = MAX_CONTENT_BYTES * 16
 MAX_STRING_BYTES = 4096
 MAX_JSON_DEPTH = 32
 DEFAULT_TARGET_LIMIT = 100

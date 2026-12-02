@@ -1,5 +1,32 @@
 # Ansible source-example packaging contract
 
+## Unified public surfaces (source increment, not acceptance)
+
+The unified `netops setup` route delegates to `netops.setup.main`; `netops
+ansible` generates seven-area/twenty-operation help from the existing
+`CAPABILITIES`, then uses the original `WorkflowService` for plans/outcomes.
+The private `netops._companion` module is only checked-file hydration and
+presentation composition, not another workflow/policy/authorization owner.
+CLI validation/planning does not bootstrap logging or owned storage.
+
+`NetopsTUI.action_companions` is registered in the same public-operation manifest.
+Its separate screen uses this adapter, and its setup worker forwards individual
+exact challenges/responses to the original dependency setup interaction. The
+new optional `ask`/`display` keyword ports on `netops.setup.main` default to
+the original console interaction and neither issue nor reconstruct private
+grants. `apply`/`status` explicitly alias original guided `install`/`verify`;
+all existing setup actions and trusted `SetupMetadata` remain unchanged.
+
+The default companion surface composes the actual packaged pure policy but
+not a controller/admission host. Preview/check is usable through existing
+native projections. Effectful execution retains the original service's
+complete blocked outcome/exit 3. Injecting an already composed service preserves
+its real output schema and exits but cannot itself supply authorization.
+This remaining composition gap is explicit, not a fail-open native fallback
+or a claim of full product delivery. See the updated
+[CLI](../../docs/guides/cli-reference.md) and
+[Textual](../../docs/guides/tui.md) guides for file/mode/consent boundaries.
+
 ## Default Molecule prerequisite closure
 
 The dependency authority registers daemon-free lifecycle tools separately as

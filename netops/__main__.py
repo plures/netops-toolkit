@@ -23,6 +23,8 @@ COMMANDS = {
     "tui": "Launch interactive TUI (requires Python 3.10+)",
     "bastion": "Connect or disconnect the workstation-wide SSH bastion",
     "logs": "Inspect or configure bounded local logging",
+    "setup": "Plan and guide full-toolkit user-local setup and recovery",
+    "ansible": "Explicit seven-area companions (catalog, plans and outcomes)",
 }
 
 
@@ -57,6 +59,17 @@ def main() -> int:
 
     # Rewrite sys.argv so the delegate module sees itself as the entry point
     sys.argv = [f"netops {command}"] + sys.argv[2:]
+
+    # These adapters validate/hydrate pure requests before any logging or
+    # owned-state bootstrap. Setup owns its exact interactive consent boundary.
+    if command == "setup":
+        from netops.setup import main as setup_main
+
+        return setup_main(sys.argv[1:])
+    if command == "ansible":
+        from netops._companion import _main as companion_main
+
+        return companion_main(sys.argv[1:])
 
     if command != "logs" and not (command == "report" and "--preview" in sys.argv):
         # Keep the shared retention and verbosity policy active for every

@@ -99,4 +99,11 @@ state fails closed instead of permitting direct routing. Log creation/truncation
 also uses a proved native handle; no log/state ACL is repaired or token put in argv.
 See the [native state boundary](https://github.com/plures/netops-toolkit/blob/main/documentation/core/core-architecture.md).
 
+No-active-bastion connection tests must select an absent state **parent**, not
+merely an absent file under an ordinary directory. On Windows the existing
+parent is proved before the member is read: an inherited, unprotected DACL
+correctly fails even when that member does not exist. Tests isolate this
+precondition without repairing ACLs or mocking the native missing-state read;
+storage-proof errors must still prevent direct connection fallback.
+
 ::: netops.core.vault

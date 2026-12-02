@@ -26,6 +26,7 @@ from netops.change.diff import ConfigStyle, diff_configs, format_json
 from .contracts import (
     INPUT_BINDING_INVALID,
     MAX_CONTENT_BYTES,
+    MAX_TOTAL_CONTENT_BYTES,
     ArtifactPort,
     Authorization,
     AuthorizationBroker,
@@ -287,7 +288,7 @@ def _required_inputs(request: OperationRequest) -> None:
 
 
 def _content_budget(contents: tuple[LoadedInput, ...]) -> None:
-    if sum(len(item.content) for item in contents) > MAX_CONTENT_BYTES * 16:
+    if sum(len(item.content) for item in contents) > MAX_TOTAL_CONTENT_BYTES:
         raise ContractError(INPUT_BINDING_INVALID)
 
 
