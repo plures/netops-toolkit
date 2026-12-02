@@ -312,6 +312,51 @@ explicit inputs. The exact reviewed-pin integrity branch is implemented;
 OpenPGP/OCI key enrolment, signature verification and live publisher licensing
 qualification remain separate unimplemented proof, not a manufactured success.
 
+### Ubuntu raw dependency closure (source-only increment)
+
+The existing `_OfficialMetadata.observe` now returns all independently pinned
+packages for its source and exact `_Target`, after verifying every included raw
+record. Returning only the requested root was incompatible with the resolver's
+existing `(source, target digest)` snapshot cache: transitive packages could never
+be found. No source cache key, source admission or application owner changes.
+Package record selection includes exact revision and native-or-`all` architecture;
+the artifact path must exactly equal `/ubuntu/` plus its raw `pool/` filename,
+rather than merely share a suffix.
+
+`_ubuntu_dependencies` verifies all mandatory `Pre-Depends`/`Depends` clauses
+against exact same-source/context edges. Real package alternatives and unversioned
+or `<<`, `<=`, `=`, `>=`, `>>` constraints are supported. Each clause needs a
+satisfied selected package, and every selected edge must be used.
+`_OfficialMetadata.observe` also binds each selected Ubuntu edge to its pin with
+matching logical name, publisher package name, family, source, exact consuming
+target and byte-exact raw revision before returning the fully verified snapshot.
+`_verify_document` rejects ordinary logical/publisher package aliases. The existing
+separately qualified interpreter mapping remains allowed for its own pin, never
+as a substitute for a raw named dependency package. Thus a verified unrelated
+package cannot complete a logical dependency closure (dec6-product-F001).
+Absent pins still reach the resolver's existing dependency-specific unmet
+requirement path, rather than changing the missing package diagnostic to its root.
+The existing
+family-lock owner supplies bounded Debian epoch/upstream/revision comparison;
+Debian revisions are not parsed or normalized as PEP 440. For Linux
+`os-package-manager` host packages without `package_version`, `_release_matches`
+requires an empty constraint or byte-exact `==<revision>`. The resolver candidate,
+already-selected conflict, retained dependency and retained root validation paths
+all use that one predicate. Python runtime requirements and every other release
+retain their original PEP 440 matching. No dataclass fields or canonical bytes of
+previous records change.
+
+The source-backed author controls use synthetic raw metadata and pins only.
+They do not supply authentic Ubuntu closure or member qualification. The existing
+1 MiB raw-index limit, acyclic lock model, virtual `Provides`, multiarch,
+architecture/build-profile restrictions, cross-source package edges and
+logical-package-name aliases remain explicit limitations. Source selection,
+artifact acquisition, OS-scoped application denial and the owned producer's
+native.stdlib-only guard are unchanged. Existing interpreters, Q03 and all
+I02/S02/downstream acceptance remain unqualified; no actor/grant is issued here.
+
+### Separately qualified Ubuntu interpreter provenance
+
 Ubuntu interpreter provenance now distinguishes `_OfficialPin.version` (the
 exact Debian package revision checked against raw Packages bytes) from the
 independently qualified `python_version` matching the consuming `_Target`.

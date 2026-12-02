@@ -90,6 +90,61 @@ def _name(value: str) -> str:
     return value
 
 
+def _debian_version(value: str) -> tuple[int, str, str]:
+    """Validate a bounded Debian version without interpreting it as PEP 440."""
+    if type(value) is not str or len(value) > 160:
+        raise c.ContractError()
+    epoch, separator, upstream = value.partition(":")
+    if separator:
+        if not epoch.isascii() or not epoch.isdecimal():
+            raise c.ContractError()
+    else:
+        upstream, epoch = epoch, "0"
+    upstream, separator, revision = upstream.rpartition("-")
+    if not separator:
+        upstream, revision = revision, "0"
+    if (
+        re.fullmatch(r"[0-9][A-Za-z0-9.+:~\-]*", upstream) is None
+        or re.fullmatch(r"[A-Za-z0-9+.~]+", revision) is None
+    ):
+        raise c.ContractError()
+    return int(epoch), upstream, revision
+
+
+def _debian_compare(left: str, right: str) -> int:
+    """Compare epoch, upstream and revision using Debian's alternating runs."""
+    first, second = _debian_version(left), _debian_version(right)
+    if first[0] != second[0]:
+        return 1 if first[0] > second[0] else -1
+
+    def order(char: str) -> int:
+        if char == "~":
+            return -1
+        if not char:
+            return 0
+        return ord(char) if char.isalpha() else ord(char) + 256
+
+    def compare(a: str, b: str) -> int:
+        while a or b:
+            while (a and not a[0].isdigit()) or (b and not b[0].isdigit()):
+                ca = a[0] if a and not a[0].isdigit() else ""
+                cb = b[0] if b and not b[0].isdigit() else ""
+                if order(ca) != order(cb):
+                    return 1 if order(ca) > order(cb) else -1
+                a, b = a[bool(ca):], b[bool(cb):]
+            na = re.match(r"[0-9]*", a)
+            nb = re.match(r"[0-9]*", b)
+            if na is None or nb is None:
+                raise c.ContractError()
+            va, vb = na[0].lstrip("0"), nb[0].lstrip("0")
+            if (len(va), va) != (len(vb), vb):
+                return 1 if (len(va), va) > (len(vb), vb) else -1
+            a, b = a[len(na[0]):], b[len(nb[0]):]
+        return 0
+
+    return compare(first[1], second[1]) or compare(first[2], second[2])
+
+
 @dataclass(frozen=True)
 class _Target:
     context: str
@@ -176,7 +231,10 @@ class _Release:
         if type(self.requirement) is not _Requirement:
             raise c.ContractError()
         self.requirement.__post_init__()
-        _name(self.version)
+        if _debian_package(self):
+            _debian_version(self.version)
+        else:
+            _name(self.version)
         c.sha256(self.metadata_digest)
         family = self.requirement.family
         if self.format not in _FORMATS[family]:
@@ -465,7 +523,7 @@ class _FamilyLock:
                 dependency = selected.get(requirement.key)
                 if (
                     dependency is None or dependency.requirement.source != requirement.source
-                    or not _matches(dependency.version, requirement.version)
+                    or not _release_matches(dependency, requirement.version)
                     or not set(requirement.extras) <= set(extras.get(requirement.key, ()))
                 ):
                     raise c.ContractError()
@@ -492,7 +550,7 @@ class _FamilyLock:
             release = selected.get(requirement.key)
             if (
                 release is None or release.requirement.source != requirement.source
-                or not _matches(release.version, requirement.version)
+                or not _release_matches(release, requirement.version)
             ):
                 raise c.ContractError()
             wanted_extras.setdefault(requirement.key, set()).update(requirement.extras)
@@ -546,6 +604,20 @@ def _matches(version: str, requirement: str) -> bool:
         return Version(version) in SpecifierSet(requirement)
     except (InvalidVersion, InvalidSpecifier):
         raise c.ContractError() from None
+
+
+def _debian_package(release: _Release) -> bool:
+    return (
+        release.format == "host-package" and release.platforms == ("linux",)
+        and release.requirement.source == "os-package-manager" and not release.package_version
+    )
+
+
+def _release_matches(release: _Release, requirement: str) -> bool:
+    """Raw Ubuntu package locks use exact revisions, never PEP 440 coercion."""
+    if _debian_package(release):
+        return not requirement or requirement == "==" + release.version
+    return _matches(release.version, requirement)
 
 
 class _ParserUnavailable(Exception):
@@ -673,7 +745,7 @@ class _FamilyResolver:
             values = tuple(
                 release for release in snapshot.releases
                 if release.requirement.key == requirement.key
-                and _matches(release.version, requirement.version)
+                and _release_matches(release, requirement.version)
                 and _compatible(release, target)
             )
             if not values:
@@ -704,7 +776,7 @@ class _FamilyResolver:
             if previous is not None:
                 if (
                     previous.requirement.source == wanted.source
-                    and _matches(previous.version, wanted.version)
+                    and _release_matches(previous, wanted.version)
                 ):
                     extra_requires = dict(previous.extra_requires)
                     added = set(wanted.extras) - extras.get(wanted.key, frozenset())

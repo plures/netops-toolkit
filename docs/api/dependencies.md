@@ -255,6 +255,37 @@ Package formats stay truthful: Debian/MSYS2 packages are `host-package`, not TAR
 archives. Unrepresentable native version/dependency ranges remain blockers rather
 than being coerced into permissive PEP 440 ranges.
 
+For Linux `os-package-manager` host packages without the separately represented
+Python runtime below, normalized versions retain exact Debian revisions, including
+epochs and `~` prereleases. Family selection and retained-lock validation accept
+only an empty requirement or the exact `==<raw revision>`; they do not run Debian
+revisions through PEP 440 or equate differently spelled pins. The existing official
+adapter checks every `Pre-Depends` and `Depends` clause against the independently
+selected exact package edges. Unversioned dependencies, real named alternatives,
+and Debian `<<`, `<=`, `=`, `>=`, `>>` bounds use Debian epoch/upstream/revision
+ordering. Every selected edge must be justified by a satisfied raw clause, with
+the same source and consuming context. Missing clauses/packages, unsatisfied
+bounds, extra edges and nonexact edge selections remain non-success. Each edge
+must resolve to an Ubuntu pin whose logical and verified publisher package
+names both equal the raw dependency name, with the same family, source, consuming
+target and byte-exact raw revision. A verified record for another package cannot
+satisfy a logical dependency alias. Only the separately qualified interpreter
+representation below retains its explicit logical-to-publisher mapping; it is not
+an alias mechanism for raw package dependency edges. An absent dependency pin
+retains the resolver's existing dependency-specific unmet requirement diagnostic.
+
+An official observation now contains every independently pinned package for its
+source and exact consuming target, not only the first requested root. This matches
+the resolver's existing source/target snapshot cache and permits transitive
+package lookup without manufacturing a second observation. Each included package
+still independently matches raw version, native-or-`all` architecture, exact
+`/ubuntu/pool/` path, size and SHA256. These are source-only capabilities, not
+populated authentic pins: the unchanged 1 MiB raw-document limit, cyclic package
+graphs, virtual `Provides`, multiarch/architecture/build-profile dependencies,
+cross-source package edges and logical-name aliases remain unsupported. No range
+is silently removed, no package archive is downloaded by this observation, and
+neither installed member hashes nor a complete live Ubuntu closure is established.
+
 For an independently qualified Ubuntu interpreter, an official pin can additionally
 carry `python_version` and the single exact executable member
 `usr/bin/python<major>.<minor>`. The pin's `version` still matches the complete

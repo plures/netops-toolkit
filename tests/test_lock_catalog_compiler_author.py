@@ -63,6 +63,232 @@ def ubuntu_interpreter_case(context):
     return pin, content
 
 
+def ubuntu_package_closure_case(context="native", libc_version="2.39-0ubuntu8.6"):
+    """Synthetic publisher bytes; never a live package or qualification pin."""
+    root, content = ubuntu_interpreter_case(context)
+    libraries = (
+        _Requirement("libexpat1", "library", root.source, context, "==2.6.1-2ubuntu0.3"),
+        _Requirement("libc6", "library", root.source, context, "==" + libc_version),
+    )
+    content += b"Depends: libexpat1 (>= 2.6.0)\n\n"
+    for requirement, dependencies in (
+        (libraries[0], "libc6 (>= 2.38)"),
+        (libraries[1], ""),
+    ):
+        content += (
+            f"Package: {requirement.name}\nVersion: {requirement.version[2:]}\n"
+            f"Architecture: amd64\nFilename: pool/main/p/{requirement.name}.deb\n"
+            f"Size: 123\nSHA256: {D}\n"
+            + (f"Depends: {dependencies}\n" if dependencies else "") + "\n"
+        ).encode()
+    root = replace(root, metadata_digest=hashlib.sha256(content).hexdigest(),
+                   requires=(libraries[0],))
+    pins = (root, *(
+        replace(
+            root, name=requirement.name, family="library",
+            publisher_name=requirement.name, version=requirement.version[2:],
+            artifact_url="https://archive.ubuntu.com/ubuntu/pool/main/p/"
+                         + requirement.name + ".deb",
+            requires=(libraries[1],) if index == 0 else (),
+            members=(), python_version="",
+        )
+        for index, requirement in enumerate(libraries)
+    ))
+    return pins, content
+
+
+@pytest.mark.parametrize("context", ["native", "controller"])
+@pytest.mark.parametrize("libc_version", ["2.39-0ubuntu8.6", "1:2.39-0ubuntu8.6"])
+def test_ubuntu_package_closure_resolves_raw_revisions_in_one_source_snapshot(
+    monkeypatch, context, libc_version,
+):
+    from netops.dependencies._family_codec import _decode_lock
+    from netops.dependencies._family_integration import _supported
+    from netops.dependencies._official_profiles import _official_sources
+
+    pins, content = ubuntu_package_closure_case(context, libc_version)
+    _, calls = transport_for(monkeypatch, content)
+    root = pins[0]
+    result = _FamilyResolver(_official_sources(pins)).resolve(
+        (root.release().requirement,), (root.context.consuming,), D, Clock(), Cancel(), 50.0,
+    )
+    assert result.lock is not None and not result.needs
+    assert [item.requirement.name for item in result.lock.releases] == [
+        "libc6", "libexpat1", context + "-python",
+    ]
+    assert result.lock.releases[0].version == libc_version
+    assert _decode_lock(c.wire(result.lock)) == result.lock
+    assert not _supported(result.lock)
+    assert all(call[0] == root.metadata_url for call in calls)
+    assert all(item.artifact is None and item.scopes == ("os",)
+               for item in result.lock.releases)
+
+
+@pytest.mark.parametrize("dependency", [
+    "libexpat1 (>= 9.0)", "libexpat1 (<< 2.6)", "libexpat1:any",
+    "libexpat1 [amd64]", "unknown", "libexpat1, missing",
+])
+def test_ubuntu_package_closure_rejects_unsatisfied_or_unrepresented_raw_edges(
+    monkeypatch, dependency,
+):
+    from netops.dependencies._family_lock import _CatalogueUnavailable
+    from netops.dependencies._official_profiles import _OfficialMetadata
+
+    pins, content = ubuntu_package_closure_case()
+    content = content.replace(b"libexpat1 (>= 2.6.0)", dependency.encode())
+    pins = tuple(replace(pin, metadata_digest=hashlib.sha256(content).hexdigest()) for pin in pins)
+    transport, _ = transport_for(monkeypatch, content)
+    with pytest.raises(_CatalogueUnavailable):
+        _OfficialMetadata(pins[0].source, pins, transport).observe(
+            pins[0].release().requirement, pins[0].context.consuming, Clock(), Cancel(), 50.0,
+        )
+
+
+@pytest.mark.parametrize("dependency", [
+    "missing | libexpat1 (>= 2.6.0)", "libexpat1 (>= 2.6.0) | missing",
+    "libexpat1", "libexpat1 (= 2.6.1-2ubuntu0.3)",
+])
+def test_ubuntu_package_closure_verifies_selected_real_alternative(monkeypatch, dependency):
+    from netops.dependencies._official_profiles import _official_sources
+
+    pins, content = ubuntu_package_closure_case()
+    content = content.replace(b"libexpat1 (>= 2.6.0)", dependency.encode())
+    pins = tuple(replace(pin, metadata_digest=hashlib.sha256(content).hexdigest()) for pin in pins)
+    transport_for(monkeypatch, content)
+    result = _FamilyResolver(_official_sources(pins)).resolve(
+        (pins[0].release().requirement,), (pins[0].context.consuming,), D, Clock(), Cancel(), 50.0,
+    )
+    assert result.lock is not None and len(result.lock.releases) == 3
+
+
+@pytest.mark.parametrize(("left", "right", "order"), [
+    ("1:1.0-1", "2.0-99", 1), ("1.0~rc1-1", "1.0-1", -1),
+    ("1.0-2", "1.0-10", -1), ("1.01-1", "1.1-1", 0),
+    ("1.0", "1.0-0", 0), ("1.0+a", "1.0.a", -1),
+    ("2.39-0ubuntu8.6", "2.39-0ubuntu8.5", 1),
+    ("1.0-1ubuntu1", "1.0-1ubuntu1~24.04", 1),
+])
+def test_ubuntu_package_closure_uses_debian_not_pep440_order(left, right, order):
+    from netops.dependencies._family_lock import _debian_compare
+
+    assert _debian_compare(left, right) == order
+    assert _debian_compare(right, left) == -order
+
+
+def test_ubuntu_package_closure_snapshot_contains_dependencies_not_only_requested_pin(monkeypatch):
+    from netops.dependencies._official_profiles import _OfficialMetadata
+
+    pins, content = ubuntu_package_closure_case(libc_version="2.39")
+    content = content.replace(b"2.6.1-2ubuntu0.3", b"2.6.1")
+    content = content.replace(b">= 2.6.0", b"= 2.6.1").replace(b">= 2.38", b"= 2.39")
+    pins = tuple(replace(
+        pin, version=pin.version.replace("2.6.1-2ubuntu0.3", "2.6.1"),
+        requires=tuple(replace(edge, version=edge.version.replace("2.6.1-2ubuntu0.3", "2.6.1"))
+                       for edge in pin.requires),
+        metadata_digest=hashlib.sha256(content).hexdigest(),
+    ) for pin in pins)
+    transport, _ = transport_for(monkeypatch, content)
+    snapshot = _OfficialMetadata(pins[0].source, pins, transport).observe(
+        pins[0].release().requirement, pins[0].context.consuming, Clock(), Cancel(), 50.0,
+    )
+    assert tuple(release.requirement.name for release in snapshot.releases) == tuple(
+        pin.name for pin in pins
+    )
+
+
+@pytest.mark.parametrize("damage", ["extra-edge", "wrong-context", "wrong-source", "nonexact"])
+def test_ubuntu_package_closure_requires_exact_same_context_selected_edges(monkeypatch, damage):
+    from netops.dependencies._family_lock import _CatalogueUnavailable
+    from netops.dependencies._official_profiles import _OfficialMetadata
+
+    pins, content = ubuntu_package_closure_case()
+    root = pins[0]
+    edge = root.requires[0]
+    changes = {
+        "extra-edge": (*root.requires, pins[1].requires[0]),
+        "wrong-context": (replace(edge, context="controller"),),
+        "wrong-source": (replace(edge, source="pypi:libexpat1"),),
+        "nonexact": (replace(edge, version=">=2.6.0"),),
+    }
+    pins = (replace(root, requires=changes[damage]), *pins[1:])
+    transport, _ = transport_for(monkeypatch, content)
+    with pytest.raises(_CatalogueUnavailable):
+        _OfficialMetadata(root.source, pins, transport).observe(
+            root.release().requirement, root.context.consuming, Clock(), Cancel(), 50.0,
+        )
+
+
+@pytest.mark.parametrize("damage", ["filename", "wrong-package-version", "omitted-package"])
+def test_ubuntu_package_closure_rejects_mismatched_independent_raw_package_pins(monkeypatch, damage):
+    from netops.dependencies._official_profiles import _official_sources
+
+    pins, content = ubuntu_package_closure_case()
+    if damage == "filename":
+        content = content.replace(b"pool/main/p/libc6.deb", b"other/libc6.deb")
+    elif damage == "wrong-package-version":
+        content = content.replace(b"Version: 2.39-0ubuntu8.6", b"Version: 2.39-0ubuntu8.7")
+    else:
+        pins = pins[:-1]
+    pins = tuple(replace(pin, metadata_digest=hashlib.sha256(content).hexdigest()) for pin in pins)
+    transport_for(monkeypatch, content)
+    result = _FamilyResolver(_official_sources(pins)).resolve(
+        (pins[0].release().requirement,), (pins[0].context.consuming,), D, Clock(), Cancel(), 50.0,
+    )
+    assert result.lock is None and result.needs
+
+
+@pytest.mark.parametrize("context", ["native", "controller"])
+@pytest.mark.parametrize("aliased_index", [1, 2])
+def test_ubuntu_package_closure_rejects_verified_wrong_publisher_package(
+    monkeypatch, context, aliased_index,
+):
+    from netops.dependencies._official_profiles import _official_sources
+
+    pins, content = ubuntu_package_closure_case(context)
+    original = pins[aliased_index]
+    content = content.replace(
+        ("Package: " + original.publisher_name + "\n").encode(),
+        b"Package: otherpackage\n",
+    )
+    pins = tuple(replace(
+        pin, metadata_digest=hashlib.sha256(content).hexdigest(),
+        **({"publisher_name": "otherpackage"} if index == aliased_index else {}),
+    ) for index, pin in enumerate(pins))
+    transport_for(monkeypatch, content)
+    result = _FamilyResolver(_official_sources(pins)).resolve(
+        (pins[0].release().requirement,), (pins[0].context.consuming,), D,
+        Clock(), Cancel(), 50.0,
+    )
+    assert result.lock is None and result.needs
+
+
+@pytest.mark.parametrize("context", ["native", "controller"])
+def test_ubuntu_package_closure_snapshot_requires_matching_raw_edge_revision(monkeypatch, context):
+    from netops.dependencies._family_lock import _CatalogueUnavailable
+    from netops.dependencies._official_profiles import _OfficialMetadata
+
+    pins, content = ubuntu_package_closure_case(context)
+    root = replace(pins[0], requires=(replace(pins[0].requires[0], version="==2.6.1"),))
+    pins = (root, *pins[1:])
+    transport, _ = transport_for(monkeypatch, content)
+    with pytest.raises(_CatalogueUnavailable):
+        _OfficialMetadata(root.source, pins, transport).observe(
+            root.release().requirement, root.context.consuming, Clock(), Cancel(), 50.0,
+        )
+
+
+def test_ubuntu_package_closure_exact_revision_does_not_accept_pep440_alias_or_range():
+    from netops.dependencies._family_lock import _release_matches
+
+    pins, _ = ubuntu_package_closure_case(libc_version="1:2.39-0ubuntu8.6")
+    release = pins[-1].release()
+    assert _release_matches(release, "==1:2.39-0ubuntu8.6")
+    assert not _release_matches(release, "==01:2.39-0ubuntu8.6")
+    assert not _release_matches(release, ">=1:2.39-0ubuntu8.6")
+    with pytest.raises(c.ContractError):
+        replace(release, format="tar.gz")
+
+
 @pytest.mark.parametrize("context", ["native", "controller"])
 def test_ubuntu_interpreter_retains_package_runtime_and_executable_provenance(monkeypatch, context):
     from netops.dependencies._family_codec import _decode_lock

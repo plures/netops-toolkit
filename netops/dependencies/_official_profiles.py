@@ -21,6 +21,8 @@ from ._assets import HttpsAssetTransport, LockedAsset, _origin
 from ._family_lock import (
     _CatalogueUnavailable,
     _check,
+    _debian_compare,
+    _debian_version,
     _name,
     _PublisherSnapshot,
     _RegisteredSource,
@@ -195,7 +197,10 @@ class _OfficialPin:
         _Requirement(self.name, self.family, self.source, self.context.consuming.context,
                      "==" + self.version)
         _name(self.publisher_name)
-        _name(self.version)
+        if self.profile == "ubuntu-packages":
+            _debian_version(self.version)
+        else:
+            _name(self.version)
         if (
             self.source not in profile.sources
             or self.context.consuming.platform not in profile.platforms
@@ -306,28 +311,85 @@ def _fields(content: bytes) -> tuple[dict[str, str], ...]:
     return tuple(records)
 
 
+def _ubuntu_dependencies(pin: _OfficialPin, item: dict[str, str]) -> None:
+    """Prove every raw mandatory clause against the exact selected package edges.
+
+    Alternatives select only a real named package, never an inferred Provides
+    alias. Architecture/multiarch/build-profile restrictions need independent
+    target facts and remain explicitly unsupported rather than being stripped.
+    """
+    selected = {}
+    for edge in pin.requires:
+        if (
+            edge.source != pin.source or edge.context != pin.context.consuming.context
+            or edge.extras or not edge.version.startswith("==")
+            or edge.name in selected
+        ):
+            raise _CatalogueUnavailable(("exact-debian-dependency-closure",))
+        _debian_version(edge.version[2:])
+        selected[edge.name] = edge.version[2:]
+    used = set()
+    relation = re.compile(
+        r"([a-z0-9][a-z0-9+.-]*)(?:\s*\((<<|<=|=|>=|>>)\s*([^\s()]+)\))?"
+    )
+    for field in ("Pre-Depends", "Depends"):
+        dependencies = item.get(field, "")
+        if not dependencies:
+            continue
+        clauses = dependencies.split(",")
+        if len(clauses) > 256:
+            raise c.ContractError()
+        for clause in clauses:
+            alternatives = clause.split("|")
+            if len(alternatives) > 64:
+                raise c.ContractError()
+            matches = []
+            for alternative in alternatives:
+                parsed = relation.fullmatch(alternative.strip())
+                if parsed is None:
+                    raise _CatalogueUnavailable(("exact-debian-dependency-closure",))
+                name, operator, minimum = parsed.groups()
+                if minimum is not None:
+                    _debian_version(minimum)
+                if name not in selected:
+                    continue
+                comparison = _debian_compare(selected[name], minimum) if minimum else 0
+                satisfied = {
+                    None: True, "=": comparison == 0, "<<": comparison < 0,
+                    "<=": comparison <= 0, ">=": comparison >= 0, ">>": comparison > 0,
+                }
+                if satisfied[operator]:
+                    matches.append(name)
+            if not matches:
+                raise _CatalogueUnavailable(("exact-debian-dependency-closure",))
+            used.update(matches)
+    if used != set(selected):
+        raise _CatalogueUnavailable(("exact-debian-dependency-closure",))
+
+
 def _verify_document(pin: _OfficialPin, content: bytes, config_content: bytes | None = None) -> None:
     """Verify real publisher fields against independent pins, never normalize callbacks."""
     if pin.profile == "ubuntu-packages":
-        records = tuple(item for item in _fields(content) if item.get("Package") == pin.publisher_name)
+        if pin.name != pin.publisher_name and not pin.python_version:
+            raise _CatalogueUnavailable(("exact-debian-dependency-closure",))
+        records = tuple(item for item in _fields(content) if (
+            item.get("Package") == pin.publisher_name and item.get("Version") == pin.version
+            and item.get("Architecture") in (
+                _architecture(pin.context.consuming, pin.profile), "all",
+            )
+        ))
         if len(records) != 1:
             raise c.ContractError()
         item = records[0]
         if (
             item.get("Version") != pin.version
-            or item.get("Architecture") != _architecture(pin.context.consuming, pin.profile)
             or item.get("SHA256") != pin.artifact_digest
             or item.get("Size") != str(pin.artifact_size)
-            or not pin.artifact_url.endswith("/" + item.get("Filename", ""))
+            or not item.get("Filename", "").startswith("pool/")
+            or urlsplit(pin.artifact_url).path != "/ubuntu/" + item.get("Filename", "")
         ):
             raise c.ContractError()
-        # Debian alternatives/ranges cannot become permissive PEP440 edges.
-        dependencies = ", ".join(filter(None, (item.get("Pre-Depends"), item.get("Depends"))))
-        expected_dependencies = ", ".join(
-            edge.name + " (= " + edge.version.removeprefix("==") + ")" for edge in pin.requires
-        )
-        if dependencies != expected_dependencies:
-            raise _CatalogueUnavailable(("exact-debian-dependency-closure",))
+        _ubuntu_dependencies(pin, item)
         return
     if pin.profile == "msys2":
         # The real pacman repository database is a TAR, not a fabricated JSON
@@ -486,10 +548,8 @@ class _OfficialMetadata:
         deadline = min(deadline, started + 60.0)
         if requirement.source != self.source:
             raise c.ContractError()
-        pins = tuple(pin for pin in self.pins
-                     if pin.name == requirement.name and pin.family == requirement.family
-                     and pin.context.consuming == target)
-        if not pins:
+        pins = tuple(pin for pin in self.pins if pin.context.consuming == target)
+        if not any(pin.name == requirement.name and pin.family == requirement.family for pin in pins):
             raise _CatalogueUnavailable((
                 "official-profile-exact-raw-and-artifact-pin", "independent-qualification-reference",
                 "license-and-exact-platform-context-version", "complete-member-and-dependency-closure",
@@ -530,6 +590,23 @@ class _OfficialMetadata:
                     ):
                         raise c.ContractError()
                     config_content = config.content
+                if pin.profile == "ubuntu-packages" and any(
+                    any(
+                        candidate.name == edge.name and candidate.family == edge.family
+                        for candidate in pins
+                    ) and not any(
+                        candidate.profile == "ubuntu-packages"
+                        and candidate.name == candidate.publisher_name == edge.name
+                        and candidate.family == edge.family
+                        and candidate.source == edge.source
+                        and candidate.context.consuming.context == edge.context
+                        and edge.version == "==" + candidate.version
+                        and not candidate.python_version
+                        for candidate in pins
+                    )
+                    for edge in pin.requires
+                ):
+                    raise _CatalogueUnavailable(("exact-debian-dependency-closure",))
                 _verify_document(pin, response.content, config_content)
                 releases.append(pin.release())
             except (InterruptedError, TimeoutError):
