@@ -283,8 +283,12 @@ def _run_private(
         reason = c.ReasonCode.REMOTE_STATE_UNCERTAIN if issued else (
             primary.reason if primary else c.ReasonCode.CONTROL_LOST
         )
+        status = c.OutcomeStatus.FAILED if issued else (
+            c.OutcomeStatus.CANCELLED if reason == c.ReasonCode.CANCELLED
+            else c.OutcomeStatus.BLOCKED
+        )
         targets.append(c.TargetOutcome(
-            target, c.OutcomeStatus.FAILED if issued else c.OutcomeStatus.BLOCKED,
+            target, status,
             issued, unapplied_effects=() if issued else (envelope.request.operation,),
             remote_state="uncertain" if issued else "unchanged",
             errors=(c.SafeError(

@@ -1,5 +1,17 @@
 # Ansible source-example packaging contract
 
+## Missing worker results after cancellation
+
+The original worker classifies only missing **unissued** results with a
+recognized `cancelled` reason as cancelled. Shared aggregation and its callers
+are unchanged: no inference from arbitrary aggregate errors is introduced.
+Completed broker results bypass this synthesis; issued mutations remain
+failed/remote-state-uncertain. Cleanup failure still determines failed aggregate
+status when no selected work completed, while completed plus incomplete work
+remains partial. Public exits remain 130/5/4 respectively; private transport
+completion remains process exit 0. Service-free worker-boundary controls exercise
+these distinctions without claiming platform or installed-package qualification.
+
 ## Role-scenario driver discovery
 
 All five role scenarios use the built-in `default` entry point (implementation

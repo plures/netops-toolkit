@@ -1,5 +1,16 @@
 # `netops.ansible` — Ansible Integration
 
+## Worker cancellation outcome
+
+Recognized cancellation maps missing, unissued worker results to `cancelled`
+(derived public exit 130), not `blocked` (exit 3). The private worker's process
+exit 0 only indicates framed transport completion. Completed broker results
+remain factual; completed plus cancelled work aggregates to `partial` (exit 4).
+Issued mutations without a result remain `failed` with uncertain remote state
+(exit 5), and failed cleanup retains failure precedence. Source-unit controls
+with fake process/broker I/O do not qualify installed Linux, Windows-to-WSL,
+watchdog, protected handoff, or process-group cancellation.
+
 ## Molecule driver discovery (not platform qualification)
 
 The five role scenarios select `driver.name: default`, the built-in delegated

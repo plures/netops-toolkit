@@ -1,5 +1,8 @@
 """S02 author seams: real A01 host authority, fake native/control/process I/O."""
 
+import io
+import json
+import os
 import pickle
 import runpy
 import sys
@@ -13,7 +16,7 @@ from uuid import uuid4
 
 import pytest
 
-from netops.ansible import action_runtime
+from netops.ansible import action_runtime, worker
 from netops.ansible import contracts as c
 from netops.ansible.controller import (
     ControllerInstallation,
@@ -28,7 +31,12 @@ from netops.ansible.controller_control import (
     _Stop,
 )
 from netops.ansible.controller_credentials import _ControllerCredentialAdmission
-from netops.ansible.controller_protocol import ControllerBudget, ProtocolError, _BudgetWindow
+from netops.ansible.controller_protocol import (
+    ControllerBudget,
+    ProtocolError,
+    _BudgetWindow,
+    _encode_frame,
+)
 from netops.ansible.credentials import RouteBinding, ScopedCredentialResolver, UnlockSession
 from netops.ansible.policy.authorization import (
     AdmissionSnapshot,
@@ -43,6 +51,106 @@ from netops.ansible.worker_broker import _HostChannel, _safe_action_result, _Wor
 pytest_plugins = ("tests.test_controller_protocol",)
 NONCE = "c" * 64
 SECRET = "SYNTHETIC-S02-must-not-leak"
+
+
+@pytest.mark.parametrize("case,expected,exit_code", [
+    ("unissued", "cancelled", 130),
+    ("issued", "failed", 5),
+    ("completed", "partial", 4),
+    ("cleanup", "failed", 5),
+    ("control-lost", "blocked", 3),
+])
+def test_worker_missing_result_cancellation_preserves_safety_precedence(
+    monkeypatch, envelope, case, expected, exit_code,
+):
+    """Run original parsing/worker/aggregation, replacing only external I/O."""
+    completed = c.TargetOutcome("completed-target", c.OutcomeStatus.SUCCEEDED, True)
+    if case == "completed":
+        envelope["request"]["scope"]["target_ids"].insert(0, completed.target_id)
+    if case == "issued":
+        envelope["request"]["operation"] = "config.apply"
+        envelope["request"]["mode"] = "apply"
+        envelope["intents"][0]["kind"] = "apply"
+        envelope["intents"][0]["mutation"] = worker._MutationSpec(
+            ("hostname synthetic",), b"hostname before\n", "a" * 64, "owned-pre",
+        )._wire()
+    sent, closed = [], []
+
+    class BrokerIo:
+        def __init__(self, root, credentials, intents, *args):
+            self._directory = root
+            self._next = {item.occurrence_id: 3 if case == "issued" else 0
+                          for item, _ in intents}
+
+        def start(self):
+            pass
+
+        def _bootstrap(self):
+            return {"protocol": 1}
+
+        def results(self):
+            return (completed,) if case == "completed" else ()
+
+        def close(self):
+            closed.append("broker")
+            return c.CleanupOutcome("failed" if case == "cleanup" else "succeeded")
+
+    class ChildIo:
+        returncode = None
+
+        def poll(self):
+            return self.returncode
+
+        def terminate(self):
+            os.close(self.read_fd)
+            self.returncode = 0
+            closed.append("runner")
+
+        def wait(self, timeout):
+            return self.returncode
+
+    def launch(read_fd, selected, directory):
+        if case == "control-lost":
+            raise ProtocolError(c.ReasonCode.CONTROL_LOST)
+        child = ChildIo()
+        child.read_fd = os.dup(read_fd)
+        return child
+
+    def receive(timeout):
+        raise ProtocolError(c.ReasonCode.CONTROL_LOST)
+
+    monkeypatch.setattr(worker.secrets, "token_hex", lambda count: NONCE)
+    monkeypatch.setattr(worker, "_WorkerBroker", BrokerIo)
+    monkeypatch.setattr(worker, "_launch_runner", launch)
+    cancel = worker._Cancelled()
+    cancel._event.set()
+    source = io.BytesIO(_encode_frame(envelope))
+    process_exit = worker._run_private(
+        source, SimpleNamespace(send=sent.append, receive=receive),
+        Path(".sdlc") / "dec1-cancel-unit-unused",
+        SimpleNamespace(monotonic=lambda: 10.0), cancel,
+    )
+    outcome = c.OperationOutcome.from_json(json.dumps(sent[-1]["outcome"]).encode())
+    assert process_exit == 0 and source.closed
+    assert closed == (["broker"] if case == "control-lost" else ["runner", "broker"])
+    assert [item["kind"] for item in sent] == ["ready", "result"]
+    missing = outcome.targets[-1]
+    assert missing.attempted is (case == "issued")
+    assert missing.remote_state == ("uncertain" if case == "issued" else "unchanged")
+    assert outcome.cleanup.status == ("failed" if case == "cleanup" else "succeeded")
+    if case == "completed":
+        assert outcome.targets[0] == completed
+    if case == "issued":
+        assert missing.errors[0].reason == c.ReasonCode.REMOTE_STATE_UNCERTAIN
+    else:
+        assert missing.errors[0].reason == (
+            c.ReasonCode.CONTROL_LOST if case == "control-lost" else c.ReasonCode.CANCELLED
+        )
+    assert outcome.status.value == expected
+    assert outcome.exit_code == exit_code
+    assert missing.status.value == (
+        "failed" if case == "issued" else "blocked" if case == "control-lost" else "cancelled"
+    )
 
 
 class Cancel:
