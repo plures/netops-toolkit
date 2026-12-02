@@ -1,5 +1,6 @@
 """Author-owned guarded setup controls; fake effects are not qualification."""
 
+import json
 from contextlib import nullcontext
 from dataclasses import replace
 
@@ -25,8 +26,14 @@ def test_default_catalog_is_full_and_does_not_create_root(tmp_path, capsys, enha
     args = ["plan", "--root", str(root)] + (["--enhanced"] if enhanced else [])
     assert _setup._main(args) == 3
     output = capsys.readouterr().out
-    assert "ansible" in output
-    assert ("molecule" in output) is enhanced
+    report = next(
+        json.loads(line[line.index('{"checkpoint"'):])
+        for line in output.splitlines() if '{"checkpoint"' in line
+    )
+    dependencies = {item["dependency"] for item in report["closure"]}
+    assert {"ansible-core", "molecule", "molecule-cli"} <= dependencies
+    enhanced_only = {"molecule-plugins", "container-runtime", "container-image"}
+    assert dependencies & enhanced_only == (enhanced_only if enhanced else set())
     assert "default selection remains full toolkit" in output
     assert not root.exists()
 
