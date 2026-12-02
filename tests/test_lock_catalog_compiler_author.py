@@ -863,6 +863,8 @@ def test_public_default_exact_downloads_still_reject_wrong_bytes_before_staging(
     assert registry.digest and not native_path.exists()
 
 
+# Budget: two 60s resolutions + one shared 300s stage + 60s harness margin.
+@pytest.mark.timeout(480, func_only=False)
 def test_public_default_download_owner_stages_verifies_then_declines_activation(
     tmp_path, monkeypatch, capsys,
 ):
