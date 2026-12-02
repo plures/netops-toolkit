@@ -17,7 +17,8 @@ _RUNTIME_MEMBERS = (
     "netops/ansible/worker.py", "netops/ansible/controller_runner.py",
     "netops/ansible/action_runtime.py", "netops/ansible/_action_mutation.py",
     "netops/ansible/_action_health.py", "netops/ansible/_windows_job.py",
-    "netops/ansible/action_plugins/netops_workflow.py", "ansible/plugins/action/__init__.py",
+    "netops/ansible/action_plugins/netops_workflow.py",
+    "netops/ansible/callback_plugins/netops_quiet.py", "ansible/plugins/action/__init__.py",
 )
 
 

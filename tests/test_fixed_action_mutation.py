@@ -360,6 +360,7 @@ def test_installed_evidence_cannot_omit_actual_mutation_runtime():
         "site/netops/ansible/_action_mutation.py",
         "site/netops/ansible/_action_health.py", "site/netops/ansible/_windows_job.py",
         "site/netops/ansible/action_plugins/netops_workflow.py",
+        "site/netops/ansible/callback_plugins/netops_quiet.py",
         "site/ansible/plugins/action/__init__.py",
     ]
     _require_runtime_members(required, "bin/python", set(required))

@@ -1,5 +1,18 @@
 # `netops.ansible` — Ansible Integration
 
+## Quiet controller callbacks
+
+The isolated runner selects the packaged `netops_quiet` stdout plugin by name
+and disables additional callbacks. It inherits Ansible's no-op `CallbackBase`
+handlers, so task results are not rendered; minimized facts still travel only
+through the private broker. The fifth positional `TaskQueueManager` argument
+accepts this name on both the older `stdout_callback` API (2.16) and the
+observed `stdout_callback_name` API (2.21.2); the latter no longer accepts a
+callback instance. The plugin is a required pinned runtime member, not a user
+callback/configuration fallback. Configuration isolation, admission and owned
+cleanup are unchanged. Service-free API seam tests are not installed Linux or
+platform qualification; dependency ranges alone do not qualify a tuple.
+
 ## Worker cancellation outcome
 
 Recognized cancellation maps missing, unissued worker results to `cancelled`

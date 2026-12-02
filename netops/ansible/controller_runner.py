@@ -31,8 +31,7 @@ def _run(client: _ActionClient, concurrency: int) -> int:
     from ansible.module_utils.common.collections import ImmutableDict
     from ansible.parsing.dataloader import DataLoader
     from ansible.playbook.play import Play
-    from ansible.plugins.callback import CallbackBase
-    from ansible.plugins.loader import action_loader
+    from ansible.plugins.loader import action_loader, callback_loader
     from ansible.vars.manager import VariableManager
 
     if os.name != "posix":
@@ -43,6 +42,7 @@ def _run(client: _ActionClient, concurrency: int) -> int:
         logger.disabled = True
         logger.propagate = False
     action_loader.add_directory(str(Path(__file__).resolve().parent / "action_plugins"))
+    callback_loader.add_directory(str(Path(__file__).resolve().parent / "callback_plugins"))
     context.CLIARGS = ImmutableDict(
         connection="local", forks=concurrency, check=False, diff=False,
         verbosity=0, start_at_task=None, syntax=False,
@@ -68,8 +68,10 @@ def _run(client: _ActionClient, concurrency: int) -> int:
             variables = VariableManager(loader=loader, inventory=inventory)
             play = Play().load(_PLAY, variable_manager=variables, loader=loader)
             queue = TaskQueueManager(
-                inventory=inventory, variable_manager=variables, loader=loader,
-                passwords={}, stdout_callback=CallbackBase(), forks=concurrency,
+                # The fifth positional argument accepts a plugin name on both
+                # old stdout_callback and newer stdout_callback_name APIs.
+                inventory, variables, loader, {}, "netops_quiet",
+                run_additional_callbacks=False, forks=concurrency,
             )
             try:
                 status = max(status, int(queue.run(play)))

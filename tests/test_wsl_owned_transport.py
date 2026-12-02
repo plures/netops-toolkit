@@ -465,7 +465,8 @@ def test_linux_runtime_proof_consumes_real_pinned_bytes_and_rejects_extra_tree(
         "bin/python", "netops/ansible/worker.py", "netops/ansible/controller_runner.py",
         "netops/ansible/action_runtime.py", "netops/ansible/_action_mutation.py",
         "netops/ansible/_action_health.py", "netops/ansible/_windows_job.py",
-        "netops/ansible/action_plugins/netops_workflow.py", "ansible/plugins/action/__init__.py",
+        "netops/ansible/action_plugins/netops_workflow.py",
+        "netops/ansible/callback_plugins/netops_quiet.py", "ansible/plugins/action/__init__.py",
         "netops/ansible/_controller_pipe.py", "netops/ansible/_controller_wsl.py",
         "netops/ansible/_worker_group.py", "netops/ansible/_worker_wsl.py",
     )
@@ -500,6 +501,14 @@ def test_linux_runtime_proof_consumes_real_pinned_bytes_and_rejects_extra_tree(
     )
     monkeypatch.setattr(linux.sys, "executable", pins[0]["path"])
     linux._runtime_evidence(start)
+    callback = tmp_path / "netops/ansible/callback_plugins/netops_quiet.py"
+    callback_bytes = callback.read_bytes()
+    callback.unlink()
+    entry["runtime_pins"] = [pin for pin in pins if pin["path"] != callback.as_posix()]
+    with pytest.raises(ProtocolError):
+        linux._runtime_evidence(start)
+    callback.write_bytes(callback_bytes)
+    entry["runtime_pins"] = pins
     (tmp_path / "netops/ansible/_worker_group.py").write_bytes(b"tampered")
     with pytest.raises(ProtocolError):
         linux._runtime_evidence(start)

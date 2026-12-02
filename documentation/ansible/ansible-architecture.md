@@ -1,5 +1,19 @@
 # Ansible source-example packaging contract
 
+## Quiet callback compatibility
+
+The fixed runner registers its installed callback directory and selects
+`netops_quiet` by the stable fifth positional `TaskQueueManager` parameter.
+Ansible 2.16 names it `stdout_callback` and accepts a name or instance;
+2.21.2 names it `stdout_callback_name` and loads a name. A no-op
+`CallbackBase` subclass preserves quiet task-result handling on both APIs
+without a version guess, keyword retry or private queue-field mutation.
+Additional callbacks are disabled explicitly; safe results remain private
+broker messages, not stdout. The callback source joins the required installed
+runtime pins, preserving the existing fail-closed installation boundary.
+No launch environment, host admission, cancellation or cleanup semantics change.
+Source/seam checks do not replace fresh installed-package qualification.
+
 ## Operation-owned Ansible configuration
 
 The broker exclusively creates an empty `ansible.cfg` (0600) beneath its unique
