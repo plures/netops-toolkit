@@ -255,6 +255,30 @@ Package formats stay truthful: Debian/MSYS2 packages are `host-package`, not TAR
 archives. Unrepresentable native version/dependency ranges remain blockers rather
 than being coerced into permissive PEP 440 ranges.
 
+For an independently qualified Ubuntu interpreter, an official pin can additionally
+carry `python_version` and the single exact executable member
+`usr/bin/python<major>.<minor>`. The pin's `version` still matches the complete
+Debian package revision in the raw Packages record; normalized Python releases
+use `version` for the consuming runtime and retain the original revision as
+`package_version`. Only the existing Linux `os-package-manager` profile and
+matching native/controller Python role accept this representation. Runtime,
+target and package upstream versions must agree. These member hashes require
+independent qualification; a package index, version probe or filename cannot
+establish them.
+
+The package remains OS-scoped `host-package`, with no downloadable/extractable
+archive contribution. The existing family application predicate still rejects
+it. This is an I02 provenance-model prerequisite, **not** Ubuntu package
+application, default Python source selection, an installed interpreter,
+consuming-process verification or platform/readiness qualification. Existing
+Python.org sources and the native-only owned producer guard are unchanged.
+Legacy factual records without the additive fields decode with empty defaults.
+An absent or empty normalized `package_version` is omitted from canonical
+serialization, preserving existing release/lock digests and exact protected-root
+comparisons without regeneration. Nonempty Ubuntu package revisions and executable
+members remain digest-bound. Decoding facts never recreates authority; all existing
+issuer, consent, freshness and exact-equality checks remain unchanged.
+
 All metadata calls retain original cancellation and the same 60-second window.
 Traversal, encoded-path aliases, queries, generic release projects, wildcard/CDN
 redirects and caller transport/signature callbacks are rejected. The existing

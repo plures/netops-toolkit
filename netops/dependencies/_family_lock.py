@@ -150,6 +150,9 @@ class _Release:
     each declared extra's ``extra_requires``; the independently pinned snapshot
     binds that projection. The resolver, not the source, selects requested extras.
     No credentials, command strings, entry points or environment overrides exist.
+    For a qualified Ubuntu interpreter, ``version`` is the consuming Python
+    version and ``package_version`` retains the independently pinned Debian
+    revision. Its executable member is provenance, not an extractable archive.
     """
 
     requirement: _Requirement
@@ -167,6 +170,7 @@ class _Release:
     resource: str | None = None
     members: tuple[ManagedMember, ...] = ()
     extra_requires: tuple[tuple[str, tuple[_Requirement, ...]], ...] = ()
+    package_version: str = field(default="", metadata={"omit_empty_string": True})
 
     def __post_init__(self) -> None:
         if type(self.requirement) is not _Requirement:
@@ -177,6 +181,19 @@ class _Release:
         family = self.requirement.family
         if self.format not in _FORMATS[family]:
             raise c.ContractError()
+        if type(self.package_version) is not str:
+            raise c.ContractError()
+        if self.package_version:
+            _name(self.package_version)
+            if (
+                family != "python" or self.format != "host-package"
+                or self.requirement.source != "os-package-manager"
+                or self.requirement.name != self.requirement.context + "-python"
+                or self.platforms != ("linux",)
+                or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", self.version) is None
+                or self.package_version.partition("-")[0] != self.version
+            ):
+                raise c.ContractError()
         for values in (self.platforms, self.architectures, self.abis, self.wheel_tags, self.scopes):
             if type(values) is not tuple or len(values) > 1024:
                 raise c.ContractError()
@@ -223,7 +240,9 @@ class _Release:
         if self.format in ("zip", "tar.gz", "wheel", "collection.tar.gz", "wsl-rootfs"):
             if not self.members:
                 raise c.ContractError()
-        elif self.members and self.format not in ("oci-manifest", "oci-archive"):
+        elif self.members and self.format not in ("oci-manifest", "oci-archive") and not (
+            self.package_version and self.format == "host-package"
+        ):
             raise c.ContractError()
         paths = []
         total = 0
@@ -234,6 +253,11 @@ class _Release:
             paths.append(member.path.casefold())
             total += member.size
         c.unique(tuple(paths))
+        if self.package_version and (
+            len(self.members) != 1 or not self.members[0].executable
+            or self.members[0].path != "usr/bin/python" + self.version.rsplit(".", 1)[0]
+        ):
+            raise c.ContractError()
         if total > 512 * 1024 * 1024:
             raise c.ContractError()
         # An absent official Requires-Python is an unrestricted PEP 440 range.

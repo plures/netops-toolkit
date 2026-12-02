@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import tarfile
 from dataclasses import dataclass
 from urllib.parse import unquote, urlsplit
@@ -161,6 +162,8 @@ class _OfficialPin:
     The exact-pin integrity branch is supported. OpenPGP/OCI signature enrolment
     remains a separate qualification input; no fake signature result substitutes.
     Native package formats remain ``host-package``, not relabelled TAR archives.
+    ``python_version`` is a separately qualified consuming-runtime fact; the
+    package ``version`` continues to match the actual Ubuntu Packages record.
     """
 
     profile: str
@@ -184,6 +187,7 @@ class _OfficialPin:
     resource: str | None = None
     selector: str = ""
     blob_pins: tuple[tuple[str, int], ...] = ()
+    python_version: str = ""
 
     def __post_init__(self) -> None:
         profile = _profile(self.profile)
@@ -242,6 +246,16 @@ class _OfficialPin:
             raise c.ContractError()
         if self.profile == "ubuntu-cloud" and self.format not in ("vm-image", "wsl-rootfs"):
             raise c.ContractError()
+        if type(self.python_version) is not str:
+            raise c.ContractError()
+        if self.python_version and (
+            self.profile != "ubuntu-packages" or self.family != "python"
+            or self.source != "os-package-manager" or self.format != "host-package"
+            or self.name not in ("native-python", "controller-python")
+            or self.python_version != self.context.consuming.python
+            or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", self.python_version) is None
+        ):
+            raise c.ContractError()
         self.release().__post_init__()
 
     def release(self) -> _Release:
@@ -261,11 +275,13 @@ class _OfficialPin:
             scopes = ("distribution", "wsl") if self.format == "wsl-rootfs" else (
                 "distribution", "vm", "virtualization",
             )
+        version = self.python_version or self.version
         return _Release(
-            _Requirement(self.name, self.family, self.source, target.context, "==" + self.version),
-            self.version, self.format, (target.platform,), (target.architecture,),
+            _Requirement(self.name, self.family, self.source, target.context, "==" + version),
+            version, self.format, (target.platform,), (target.architecture,),
             self.requires, self.metadata_digest, artifact, abis=(target.abi,),
             scopes=scopes, resource=self.resource, members=self.members,
+            package_version=self.version if self.python_version else "",
         )
 
 
@@ -557,6 +573,7 @@ def _decode_pin(value: object) -> _OfficialPin:
     from ._family_codec import _record, _requirement, _sequence, _target
 
     record = dict(_object(value))
+    record.setdefault("python_version", "")
     if set(record) != set(_OfficialPin.__dataclass_fields__):
         raise c.ContractError()
     context = _object(record["context"])

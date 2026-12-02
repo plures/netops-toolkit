@@ -17,6 +17,8 @@ def _record(
     value: object,
 ) -> dict:
     data = dict(c.public_object(value))
+    if kind is _Release:
+        data.setdefault("package_version", "")
     if set(data) != {field.name for field in fields(kind)}:
         raise c.ContractError()
     return data

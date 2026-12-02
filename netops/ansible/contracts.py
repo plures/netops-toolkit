@@ -366,7 +366,11 @@ def wire(value: object) -> object:
     if type(value) is tuple:
         return [wire(item) for item in value]
     if is_dataclass(value) and not isinstance(value, type):
-        return {item.name: wire(getattr(value, item.name)) for item in fields(value)}
+        return {
+            item.name: wire(getattr(value, item.name)) for item in fields(value)
+            if not (item.metadata.get("omit_empty_string") is True
+                    and getattr(value, item.name) == "")
+        }
     if value is None or type(value) in (str, bool, int, float):
         return value
     raise ContractError()

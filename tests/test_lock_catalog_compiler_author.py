@@ -11,6 +11,7 @@ import time
 import zipfile
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,6 +34,198 @@ from tests.test_default_provider_completion_author import retained_resource
 from tests.test_family_provider_author import TARGET, Cancel, Clock, D
 from tests.test_guided_first_run_author import service_case
 from tests.test_public_family_integration_author import publisher_case, transport_for
+
+
+def ubuntu_interpreter_case(context):
+    from netops.dependencies._official_profiles import _OfficialPin, _PublisherContext
+
+    version = "3.12.3"
+    package_version = version + "-1ubuntu0.8"
+    target = replace(TARGET, context=context, platform="linux", architecture="x86_64",
+                     python=version, abi="cp312")
+    member = ManagedMember("usr/bin/python3.12", D, 17, True)
+    content = (
+        "Package: python3.12-minimal\n"
+        f"Version: {package_version}\nArchitecture: amd64\n"
+        f"Filename: pool/main/p/python3.12/python.deb\nSize: 123\nSHA256: {D}\n"
+    ).encode()
+    pin = _OfficialPin(
+        "ubuntu-packages", "os-package-manager", context + "-python", "python",
+        "python3.12-minimal", package_version,
+        _PublisherContext("linux", target,
+                          "native" if context == "native" else "direct-controller", "noble"),
+        "https://archive.ubuntu.com/ubuntu/dists/noble/main/binary-amd64/Packages",
+        hashlib.sha256(content).hexdigest(),
+        "https://archive.ubuntu.com/ubuntu/pool/main/p/python3.12/python.deb",
+        D, 123, D, "Python-2.0", D, "host-package",
+        members=(member,), python_version=version,
+    )
+    return pin, content
+
+
+@pytest.mark.parametrize("context", ["native", "controller"])
+def test_ubuntu_interpreter_retains_package_runtime_and_executable_provenance(monkeypatch, context):
+    from netops.dependencies._family_codec import _decode_lock
+    from netops.dependencies._family_integration import _supported
+    from netops.dependencies._official_profiles import _decode_pin, _official_sources
+
+    pin, content = ubuntu_interpreter_case(context)
+    transport, calls = transport_for(monkeypatch, content)
+    assert type(transport) is HttpsAssetTransport
+    requirement = _Requirement(pin.name, "python", pin.source, context, ">=3.9")
+    result = _FamilyResolver(_official_sources((pin,))).resolve(
+        (requirement,), (pin.context.consuming,), D, Clock(), Cancel(), 50.0,
+    )
+    assert result.lock is not None and not result.needs
+    release, = result.lock.releases
+    assert release.version == "3.12.3"
+    assert release.package_version == "3.12.3-1ubuntu0.8"
+    assert release.members == pin.members
+    assert release.format == "host-package" and release.artifact is None
+    assert release.scopes == ("os",) and not _contributions((release,))
+    assert _decode_lock(c.wire(result.lock)) == result.lock
+    encoded = c.wire(result.lock)
+    for changed in (encoded["releases"][0],
+                    encoded["observations"][0]["releases"][0]):
+        changed["package_version"] = "3.12.3-1ubuntu0.9"
+    assert _decode_lock(encoded).digest != result.lock.digest
+    assert c.digest(replace(release, members=(
+        replace(release.members[0], digest="e" * 64),
+    ))) != c.digest(release)
+    assert _decode_pin(c.wire(pin)) == pin
+    assert not _supported(result.lock)
+    assert [call[0] for call in calls] == [pin.metadata_url]
+
+
+@pytest.mark.parametrize("damage", [
+    "runtime", "profile", "family", "source", "name", "member-name", "not-executable",
+    "missing-member", "extra-member", "package-version", "wrong-role",
+])
+def test_ubuntu_interpreter_rejects_unbound_runtime_or_member_claims(damage):
+    pin, _ = ubuntu_interpreter_case("native")
+    changes = {
+        "runtime": {"python_version": "3.12.4"},
+        "profile": {"profile": "msys2"},
+        "family": {"family": "executable"},
+        "source": {"source": "git-scm.com"},
+        "name": {"name": "unrelated"},
+        "member-name": {"members": (replace(pin.members[0], path="usr/bin/other"),)},
+        "not-executable": {"members": (replace(pin.members[0], executable=False),)},
+        "missing-member": {"members": ()},
+        "extra-member": {"members": (*pin.members, replace(pin.members[0], path="usr/bin/extra"))},
+        "package-version": {"version": "3.11.9-1ubuntu0.8"},
+        "wrong-role": {"name": "controller-python"},
+    }
+    with pytest.raises(c.ContractError):
+        replace(pin, **changes[damage])
+
+
+def test_ubuntu_interpreter_package_version_is_not_a_runtime_or_readiness_claim(monkeypatch):
+    from netops.dependencies._official_profiles import _official_sources
+
+    pin, content = ubuntu_interpreter_case("native")
+    transport_for(monkeypatch, content)
+    result = _FamilyResolver(_official_sources((pin,))).resolve(
+        (_Requirement(pin.name, "python", pin.source, "native", ">=3.13"),),
+        (pin.context.consuming,), D, Clock(), Cancel(), 50.0,
+    )
+    assert result.lock is None
+    assert result.needs[0].reason == "compatible-publisher-release-required"
+
+
+def test_ubuntu_interpreter_checks_package_revision_against_raw_metadata(monkeypatch):
+    from netops.dependencies._official_profiles import _OfficialMetadata
+
+    pin, content = ubuntu_interpreter_case("native")
+    content = content.replace(b"Version: 3.12.3-1ubuntu0.8", b"Version: 3.12.3")
+    pin = replace(pin, metadata_digest=hashlib.sha256(content).hexdigest())
+    transport, _ = transport_for(monkeypatch, content)
+    with pytest.raises(c.ContractError):
+        _OfficialMetadata(pin.source, (pin,), transport).observe(
+            pin.release().requirement, pin.context.consuming, Clock(), Cancel(), 50.0,
+        )
+
+
+@pytest.mark.parametrize("damage", ["source", "format", "scopes", "member", "package-version"])
+def test_ubuntu_interpreter_retained_lock_cannot_relabel_host_package_provenance(damage):
+    from netops.dependencies._family_codec import _release
+
+    pin, _ = ubuntu_interpreter_case("native")
+    record = c.wire(pin.release())
+    if damage == "source":
+        record["requirement"]["source"] = "python.org"
+    elif damage == "format":
+        record["format"] = "tar.gz"
+    elif damage == "scopes":
+        record["scopes"] = []
+    elif damage == "member":
+        record["members"][0]["executable"] = False
+    else:
+        record["package_version"] = "3.11.9-1ubuntu0.8"
+    with pytest.raises(c.ContractError):
+        _release(record)
+
+
+def test_ubuntu_interpreter_additive_fields_preserve_legacy_factual_catalogue_decoding():
+    from netops.dependencies._family_codec import _release
+    from netops.dependencies._official_profiles import _decode_pin
+
+    pin, _ = ubuntu_interpreter_case("native")
+    legacy = replace(pin, python_version="", members=())
+    record = c.wire(legacy)
+    record.pop("python_version")
+    assert _decode_pin(record) == legacy
+    release = legacy.release()
+    record = c.wire(release)
+    record.pop("package_version", None)
+    assert _release(record) == release
+
+
+@pytest.mark.parametrize("explicit_empty", [False, True])
+def test_legacy_normalized_identity_preserves_persisted_reopen_comparison(explicit_empty):
+    from netops.ansible.policy.authorization import AuthorizationError
+    from netops.dependencies._composition import ManagedLifecycleState
+    from netops.dependencies._family_codec import _decode_lock, _release
+    from tests.test_family_provider_author import release, resolve
+
+    original = release()
+    result, _ = resolve((original,))
+    assert result.lock is not None
+    legacy = c.wire(result.lock)
+    records = [legacy["releases"][0], legacy["observations"][0]["releases"][0]]
+    for record in records:
+        record.pop("package_version", None)
+    legacy_release_bytes = c.canonical_bytes(c.public_object(records[0]))
+    legacy_lock_bytes = c.canonical_bytes(c.public_object(legacy))
+    legacy_digest = hashlib.sha256(legacy_lock_bytes).hexdigest()
+    persisted_root = c.public_object({
+        "control_resource": "control",
+        "registered_manifests": (),
+        "family_locks": (("generation", legacy),),
+    })
+    if explicit_empty:
+        for record in records:
+            record["package_version"] = ""
+    decoded = _decode_lock(legacy)
+    # Execute the original root comparison with factual records only: no issuer,
+    # consent, grants, filesystem or reconstructed live lifecycle authority.
+    retained = SimpleNamespace(payload=c.public_object({
+        "schema": "i02-managed-generations-v1",
+        "root_manifest": persisted_root, "generations": (),
+    }))
+    owner = SimpleNamespace(
+        _read=lambda resource: retained, _facts_resource="facts",
+        _control_resource="control", manifests=(), _observation=None,
+        _family_locks={"generation": decoded}, qualifications=(),
+    )
+    assert ManagedLifecycleState._facts(owner) is retained
+    assert c.canonical_bytes(_release(records[0])) == legacy_release_bytes
+    assert c.canonical_bytes(decoded) == legacy_lock_bytes
+    assert decoded.digest == legacy_digest
+    assert c.wire(decoded) == c.wire(result.lock)
+    owner._control_resource = "different-control"
+    with pytest.raises(AuthorizationError):
+        ManagedLifecycleState._facts(owner)
 
 
 @pytest.mark.parametrize("collection", [False, True])

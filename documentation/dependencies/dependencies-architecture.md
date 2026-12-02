@@ -312,6 +312,40 @@ explicit inputs. The exact reviewed-pin integrity branch is implemented;
 OpenPGP/OCI key enrolment, signature verification and live publisher licensing
 qualification remain separate unimplemented proof, not a manufactured success.
 
+Ubuntu interpreter provenance now distinguishes `_OfficialPin.version` (the
+exact Debian package revision checked against raw Packages bytes) from the
+independently qualified `python_version` matching the consuming `_Target`.
+Only `ubuntu-packages` / `os-package-manager` / Python on Linux admits the new
+representation, with the matching native/controller role and one exact executable
+member `usr/bin/python<major>.<minor>`. The supported package upstream version
+must equal the three-component consuming Python version; Debian epochs and
+unrepresentable versions remain unsupported.
+
+`_OfficialPin.release()` retains the runtime as `_Release.version`, preserving
+normal Python requirement resolution and the existing compiler's version/member
+checks; `_Release.package_version` retains the authentic Debian revision instead
+of coercing it into a PEP 440 runtime version. The original source adapter still
+verifies raw bytes, package revision, architecture, digest, size, path and complete
+dependency closure. `_family_codec` retains the package revision and executable
+provenance through normalized lock decoding and revalidates the same invariants.
+Legacy factual records omit the additive fields with empty defaults.
+`_Release.package_version` alone opts into the canonical serializer's
+`omit_empty_string` field metadata: empty values are not emitted, preserving
+pre-existing normalized release/lock bytes and digests, including releases nested
+in publisher observations. `_family_codec` accepts both absent and explicitly
+empty values. Nonempty Ubuntu revisions and executable members remain serialized
+and digest-bound. The original protected-root comparison in `_composition._facts`
+and lock-digest check in `_setup._register_family_ledgers` are unchanged; no
+authority is migrated or reconstructed and no equality check is relaxed.
+
+These are provenance facts only: the package has `scopes=("os",)`, retains format
+`host-package` and has no `LockedAsset`/archive contribution. `_supported` still
+rejects application. No host package driver, selected registry source change,
+live member qualification, installed compiler execution or readiness/platform
+proof is supplied. This bounded original I02 prerequisite neither accepts I02/S02
+nor unlocks the original downstream DAG. Trusted origins, the native.stdlib-only
+owned producer, live contribution issuers, Q03 and category consent are unchanged.
+
 The v3 packaged factual catalogue adds empty `official_records` while retaining
 v1/v2 readers. `SetupMetadata.publishers` and default family resolution wire the
 same closed real clients. Missing pins block before HTTP. Calls keep the original
