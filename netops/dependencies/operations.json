@@ -74,6 +74,7 @@
     {"module":"netops.ansible.modules.netops_command","exports":["run_module"],"capability":"companion.ansible","tier":"companion","dependencies":["ansible-core","controller-netmiko","controller-pyyaml","ansible-playbook","ansible-inventory","ansible-vault"],"intents":{}},
     {"module":"netops.ansible.modules.netops_facts","exports":["run_module"],"capability":"companion.ansible","tier":"companion","dependencies":["ansible-core","controller-netmiko","controller-pyyaml"],"intents":{}},
     {"module":"intent.pdf","exports":["pdf"],"capability":"native.pdf","tier":"native","dependencies":["native-pdf-libraries"],"intents":{}},
-    {"module":"intent.molecule","exports":["test"],"capability":"enhanced.molecule","tier":"enhanced","dependencies":["molecule","molecule-cli","molecule-plugins","container-runtime","container-image","controller-platform"],"intents":{}}
+    {"module":"intent.molecule","exports":["test"],"capability":"enhanced.molecule","tier":"enhanced","dependencies":["molecule","molecule-cli","molecule-plugins","container-runtime","container-image","controller-platform"],"intents":{}},
+    {"module":"intent.molecule.default","exports":["test"],"capability":"companion.molecule","tier":"companion","dependencies":["molecule","molecule-cli","controller-platform"],"intents":{}}
   ]
 }

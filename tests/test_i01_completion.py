@@ -409,6 +409,55 @@ def test_enhanced_catalog_plans_the_actual_molecule_cli_not_just_imports(policy)
     assert "molecule-cli" in {step.dependency for step in plan.steps}
 
 
+def test_default_full_toolkit_includes_daemon_free_molecule_but_not_containers(policy):
+    service, selected, adapter, _ = service_and_context(policy)
+    default = service.plan(c.InstallScope((), (), enhanced=False, full_toolkit=True), selected)
+    enhanced = service.plan(c.InstallScope((), (), enhanced=True, full_toolkit=True), selected)
+    default_ids = {step.dependency for step in default.steps}
+    enhanced_ids = {step.dependency for step in enhanced.steps}
+    assert {"molecule", "molecule-cli"} <= default_ids
+    assert enhanced_ids - default_ids == {
+        "molecule-plugins", "container-runtime", "container-image",
+    }
+    assert all(step.context == "controller" for step in default.steps
+               if step.dependency in {"molecule", "molecule-cli"})
+    assert not adapter.calls
+
+
+def test_default_molecule_manifest_closure_and_exact_selection_are_controller_only(policy):
+    service, selected, adapter, _ = service_and_context(policy)
+    registry = service.registry
+    operation = registry.operation("intent.molecule.default", "test")
+    closure = registry.ordered(operation.dependencies)
+    expected = {
+        "controller-python", "ansible-core", "molecule", "molecule-cli", "controller-platform",
+    }
+    assert {entry.id for entry in closure} == expected
+    assert all(entry.context == "controller" for entry in closure)
+    assert all(operation.capability in entry.consumers for entry in closure)
+    for selector in (operation.capability, "intent.molecule.default:test"):
+        plan = service.plan(c.InstallScope((), (selector,), False, False), selected)
+        assert {step.dependency for step in plan.steps} == expected
+    ansible = service.plan(c.InstallScope((), ("companion.ansible",), False, False), selected)
+    native = service.plan(c.InstallScope(("native.transport",), (), False, False), selected)
+    assert not {"molecule", "molecule-cli"} & {
+        step.dependency for plan in (ansible, native) for step in plan.steps
+    }
+    assert not adapter.calls
+
+
+@pytest.mark.parametrize("missing", ["molecule", "molecule-cli"])
+def test_missing_default_molecule_is_probed_without_requesting_enhanced_tier(policy, missing):
+    service, selected, adapter, _ = service_and_context(policy, (missing,))
+    report = service.verify(c.InstallScope((), (), enhanced=False, full_toolkit=True), selected)
+    assert missing in {call[0] for call in adapter.calls}
+    assert report.readiness.companion == "blocked"
+    assert report.readiness.enhanced == "not-requested"
+    assert not {"molecule-plugins", "container-runtime", "container-image"} & {
+        call[0] for call in adapter.calls
+    }
+
+
 def test_generated_help_describes_default_scan_and_exact_reduced_selectors():
     help_text = DependencyRegistry.load().documentation()
     assert "netops.inventory.scan:ping_host" in help_text

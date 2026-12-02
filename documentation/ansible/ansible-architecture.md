@@ -1,5 +1,21 @@
 # Ansible source-example packaging contract
 
+## Default Molecule prerequisite closure
+
+The dependency authority registers daemon-free lifecycle tools separately as
+`intent.molecule.default:test` / `companion.molecule` in the companion tier.
+Default full-toolkit scope therefore includes controller-context Molecule module
+and CLI probes, with controller Python, Ansible core and the existing platform
+receipt boundary. No native interpreter fallback or platform grant is introduced.
+The existing `intent.molecule:test` / `enhanced.molecule` selector is preserved:
+its additional plugin, container runtime and image remain opt-in. Exact native
+or Ansible-only selection does not acquire Molecule prerequisites.
+
+Registry consumers, operation closure and generated dependency documentation
+share the existing authority and digest. Planning and service-free probe controls
+do not establish installation, a real lifecycle run, support qualification or
+acceptance; the qualification lock remains unchanged and unqualified.
+
 ## Fixed-template compatibility
 
 The programmatically loaded play copies the fixed source before marking only

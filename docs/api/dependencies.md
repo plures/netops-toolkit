@@ -659,11 +659,18 @@ Context labels never substitute for observations.
   milliseconds are factual, and late completion raises `RegistryError`.
   Native, companion and enhanced tiers remain independent.
 * Full-toolkit scope covers all public native and companion surfaces and their
-  optional intents. `enhanced=False` leaves Molecule `not-requested`. Explicit
+  optional intents, including daemon-free Molecule (`companion.molecule`).
+  `enhanced=False` leaves only the container tier `not-requested`. Explicit
   selected scope uses capability IDs; `native.backup:git` and `native.report:pdf`
   select optional prerequisites without imposing them on default backup or HTML.
-  Full-toolkit enhanced planning includes both the Molecule module and its actual
-  consuming-interpreter CLI probe, not just an import.
+  Default full-toolkit planning includes both the Molecule module and its actual
+  consuming-interpreter CLI probe, not just an import. Exact
+  `companion.molecule` or `intent.molecule.default:test` selection requests only
+  controller Python, Ansible core, Molecule module/CLI and the platform receipt.
+  Existing `enhanced.molecule` / `intent.molecule:test` selectors retain the
+  container closure; `--enhanced` adds its plugin, runtime and image prerequisites.
+  Ansible-only and native-only selections do not implicitly request Molecule.
+  Inclusion or a successful probe is not lifecycle execution or qualification.
 * Bare `native.scan` covers ordinary defaults and public scan operations, so ping
   and SNMP are required without extra opt-in. `native.scan:skip-ping` selects
   SNMP-only discovery; `native.scan:skip-snmp` selects ping-only discovery;
@@ -865,8 +872,8 @@ logged; no new telemetry backend or service is required.
 | jinja2 | native | pypi:Jinja2 | >=3.1.6 | native.report, native.pdf, native.core |
 | weasyprint | native | pypi:weasyprint | >=62.0 | native.pdf |
 | native-pdf-libraries | native | weasyprint-native-platform-packages | functional-render | native.pdf, native.report, native.core |
-| controller-python | controller | python.org | >=3.10 | companion.ansible, enhanced.molecule |
-| ansible-core | controller | pypi:ansible-core | >=2.16 | companion.ansible, enhanced.molecule |
+| controller-python | controller | python.org | >=3.10 | companion.ansible, companion.molecule, enhanced.molecule |
+| ansible-core | controller | pypi:ansible-core | >=2.16 | companion.ansible, companion.molecule, enhanced.molecule |
 | controller-cryptography | controller | pypi:cryptography | >=46.0.5 | companion.ansible |
 | controller-paramiko | controller | pypi:paramiko | >=5.0.0,<6.0.0 | companion.ansible |
 | controller-netmiko | controller | pypi:netmiko | >=4.3.0,<4.5.0 | companion.ansible |
@@ -887,18 +894,18 @@ logged; no new telemetry backend or service is required.
 | tail | controller | os-package-manager | functional-probe | companion.ansible |
 | xargs | controller | os-package-manager | functional-probe | companion.ansible |
 | rm | controller | os-package-manager | functional-probe | companion.ansible |
-| molecule | controller | pypi:molecule | qualification-required | enhanced.molecule |
-| molecule-cli | controller | pypi:molecule | qualification-required | enhanced.molecule |
+| molecule | controller | pypi:molecule | qualification-required | companion.molecule, enhanced.molecule |
+| molecule-cli | controller | pypi:molecule | qualification-required | companion.molecule, enhanced.molecule |
 | molecule-plugins | controller | pypi:molecule-plugins | qualification-required | enhanced.molecule |
 | container-runtime | controller | selected-runtime-vendor | qualification-required | enhanced.molecule |
 | container-image | controller | selected-locked-image | exact-digest-required | enhanced.molecule |
-| controller-platform | controller | host-platform | actual-grant-receipt-required | companion.ansible, enhanced.molecule |
+| controller-platform | controller | host-platform | actual-grant-receipt-required | companion.ansible, companion.molecule, enhanced.molecule |
 | mkdocs | native | pypi:mkdocs | >=1.6.0 | native.core |
 | mkdocs-material | native | pypi:mkdocs-material | >=9.0 | native.core |
 | mkdocstrings | native | pypi:mkdocstrings | >=0.25 | native.core |
 | mkdocs-autorefs | native | pypi:mkdocs-autorefs | >=1.0 | native.core |
 
-Registry/manifest digest: `ce3a216aae803d5b24add6058b579f9f5dca8fd83dea3f433d62b39ba3792a2b`.
+Registry/manifest digest: `6e4ffae501ee5ebf60dfeafce565aa0681680011f8b0586e7f53b3ac115c90fa`.
 
 Exact export and reduced-mode requirements (native Python baseline also applies):
 
@@ -1061,7 +1068,8 @@ independent I02 obligations, not an inference from ordinary wheel installation.
 `python -m netops.setup <action> --root <absolute-owned-root>` and both root
 scripts invoke the same source host. Actions are `plan`, `install`, `update`,
 `resume`, `verify`, `restore`, and `uninstall`. Full native/companion selection is
-default; `--enhanced` includes Molecule and explicit `--capability` narrows scope.
+default, including daemon-free Molecule; `--enhanced` adds the container tier
+and explicit `--capability` narrows scope.
 With an existing protected registered host, `--plan-file` is optional: the
 original exact descriptor and scope are read from owned metadata. `verify`
 defaults to the factual active generation; `restore` requires `--generation-id`;
