@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+from copy import deepcopy
 from pathlib import Path
+from typing import cast
 
 from .action_runtime import _ActionClient, _install_client
 from .controller_protocol import ProtocolError, _integer, _read_frame
@@ -25,7 +27,7 @@ _PLAY = {
 def _run(client: _ActionClient, concurrency: int) -> int:
     # Imports follow one-time auth consumption and descriptor close. Only this
     # separately owned runner's plugin paths/loggers are configured.
-    from ansible import context
+    from ansible import context, template
     from ansible.executor.task_queue_manager import TaskQueueManager
     from ansible.inventory.manager import InventoryManager
     from ansible.module_utils.common.collections import ImmutableDict
@@ -37,6 +39,17 @@ def _run(client: _ActionClient, concurrency: int) -> int:
     if os.name != "posix":
         raise ProtocolError()
     _integer(concurrency, 1, 50)
+    play_source = deepcopy(_PLAY)
+    tasks = cast(list[dict[str, object]], play_source["tasks"])
+    try:
+        trust_as_template = template.trust_as_template
+    except AttributeError:
+        # Older supported Ansible has no explicit template trust API.
+        handle_template = "{{ netops_handle }}"
+    else:
+        # Only this source-owned expression is trusted, never inventory values.
+        handle_template = trust_as_template("{{ netops_handle }}")
+    tasks[0]["netops_workflow"] = {"handle": handle_template}
     for name in ("netmiko", "paramiko", "ansible"):
         logger = logging.getLogger(name)
         logger.disabled = True
@@ -66,7 +79,7 @@ def _run(client: _ActionClient, concurrency: int) -> int:
                 selected.set_variable("netops_handle", handle)
                 selected.set_variable("ansible_connection", "local")
             variables = VariableManager(loader=loader, inventory=inventory)
-            play = Play().load(_PLAY, variable_manager=variables, loader=loader)
+            play = Play().load(play_source, variable_manager=variables, loader=loader)
             queue = TaskQueueManager(
                 # The fifth positional argument accepts a plugin name on both
                 # old stdout_callback and newer stdout_callback_name APIs.

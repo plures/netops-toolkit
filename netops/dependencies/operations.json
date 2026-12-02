@@ -70,6 +70,7 @@
     {"module":"netops.ansible.controller_process","exports":["InstallationVerifier","OwnedPosixProcesses"],"capability":"companion.ansible","tier":"companion","dependencies":["netmiko","cryptography","pyyaml","ansible-core","controller-netmiko","controller-pyyaml","controller-platform"],"intents":{}},
     {"module":"netops.ansible.controller_protocol","exports":["ProtocolError","ControllerBudget","DispatchBinding"],"capability":"native.stdlib","tier":"native","dependencies":[],"intents":{}},
     {"module":"netops.ansible.action_plugins.netops_workflow","exports":["NetopsWorkflowAction"],"capability":"companion.ansible","tier":"companion","dependencies":["ansible-core","controller-netmiko","controller-pyyaml"],"intents":{}},
+    {"module":"netops.ansible.callback_plugins.netops_quiet","exports":["CallbackModule"],"capability":"companion.ansible","tier":"companion","dependencies":["ansible-core"],"intents":{}},
     {"module":"netops.ansible.modules.netops_command","exports":["run_module"],"capability":"companion.ansible","tier":"companion","dependencies":["ansible-core","controller-netmiko","controller-pyyaml","ansible-playbook","ansible-inventory","ansible-vault"],"intents":{}},
     {"module":"netops.ansible.modules.netops_facts","exports":["run_module"],"capability":"companion.ansible","tier":"companion","dependencies":["ansible-core","controller-netmiko","controller-pyyaml"],"intents":{}},
     {"module":"intent.pdf","exports":["pdf"],"capability":"native.pdf","tier":"native","dependencies":["native-pdf-libraries"],"intents":{}},

@@ -11,10 +11,40 @@ from netops.ansible import controller_runner
 
 @pytest.mark.parametrize("api", ["2.16", "2.21"])
 @pytest.mark.parametrize("run_error", [False, True])
-def test_runner_uses_named_quiet_callback_and_preserves_cleanup(monkeypatch, api, run_error):
+@pytest.mark.parametrize("trust_error", [False, True])
+def test_runner_uses_named_quiet_callback_and_preserves_cleanup(
+    monkeypatch, api, run_error, trust_error,
+):
     events = []
     callback_paths = []
     modules = {}
+    trusted = type("TrustedTemplate", (str,), {})
+    trusted_inputs = []
+    inventory_values = []
+    untrusted = "{{ untrusted_device_value }}"
+    handle = "{{ untrusted_handle_value }}"
+
+    def trust_as_template(value):
+        trusted_inputs.append(value)
+        assert type(value) is str
+        assert value == "{{ netops_handle }}"
+        if trust_error:
+            raise RuntimeError("synthetic trust failure")
+        return trusted(value)
+
+    def load_play(source, **kwargs):
+        template = source["tasks"][0]["netops_workflow"]["handle"]
+        if api == "2.21":
+            assert isinstance(template, trusted)
+            assert trusted_inputs == ["{{ netops_handle }}"]
+        else:
+            assert type(template) is str
+            assert trusted_inputs == []
+        assert type(handle) is str
+        assert type(untrusted) is str
+        assert ("netops_handle", handle) in inventory_values
+        assert type(controller_runner._PLAY["tasks"][0]["netops_workflow"]["handle"]) is str
+        return object()
 
     def module(name, **values):
         result = ModuleType(name)
@@ -35,7 +65,7 @@ def test_runner_uses_named_quiet_callback_and_preserves_cleanup(monkeypatch, api
             return name
 
         def get_host(self, name):
-            return SimpleNamespace(set_variable=lambda *args: None)
+            return SimpleNamespace(set_variable=lambda *args: inventory_values.append(args))
 
     class Queue:
         def run(self, play):
@@ -68,7 +98,10 @@ def test_runner_uses_named_quiet_callback_and_preserves_cleanup(monkeypatch, api
                      run_tree=False, forks=None):
             capture(stdout_callback_name, run_additional_callbacks)
 
-    module("ansible", context=SimpleNamespace())
+    template_module = module("ansible.template")
+    if api == "2.21":
+        template_module.trust_as_template = trust_as_template
+    module("ansible", context=SimpleNamespace(), template=template_module)
     module("ansible.executor")
     module("ansible.executor.task_queue_manager",
            TaskQueueManager=OldQueue if api == "2.16" else CurrentQueue)
@@ -80,7 +113,7 @@ def test_runner_uses_named_quiet_callback_and_preserves_cleanup(monkeypatch, api
     module("ansible.parsing")
     module("ansible.parsing.dataloader", DataLoader=Loader)
     module("ansible.playbook")
-    module("ansible.playbook.play", Play=lambda: SimpleNamespace(load=lambda *a, **k: object()))
+    module("ansible.playbook.play", Play=lambda: SimpleNamespace(load=load_play))
     module("ansible.plugins")
     module("ansible.plugins.callback", CallbackBase=object)
     module("ansible.plugins.loader",
@@ -93,7 +126,12 @@ def test_runner_uses_named_quiet_callback_and_preserves_cleanup(monkeypatch, api
     monkeypatch.setattr(controller_runner, "os", SimpleNamespace(name="posix"))
     monkeypatch.setattr(controller_runner, "_install_client",
                         lambda client: events.append("installed" if client else "uninstalled"))
-    client = SimpleNamespace(_intents={"synthetic-handle": object()})
+    client = SimpleNamespace(_intents={handle: untrusted})
+    if trust_error and api == "2.21":
+        with pytest.raises(RuntimeError, match="synthetic trust failure"):
+            controller_runner._run(client, 1)
+        assert "run" not in events
+        return
     if run_error:
         with pytest.raises(RuntimeError, match="synthetic run failure"):
             controller_runner._run(client, 1)

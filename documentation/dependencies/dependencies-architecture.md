@@ -4,6 +4,19 @@ I01 owns the read-only packaged registry, operation manifest and dependency
 planning/probe adapters. See [component API](../../docs/api/dependencies.md)
 for prerequisites, qualification limits and generated catalog.
 
+## Packaged quiet callback census
+
+The original AST census found exactly one undeclared module:
+`netops.ansible.callback_plugins.netops_quiet`, exporting `CallbackModule`.
+It is a required installed runner plugin, so `operations.json` declares it as
+`companion.ansible` with controller `ansible-core` (and its existing transitive
+`controller-python` prerequisite). No source-discovery exclusion, hidden export,
+validator relaxation or reduced public scope is needed. The declaration brings
+the 69-module manifest into agreement with all 70 discovered modules, retaining
+the full seven-area contract. Tests resolve its consuming dependency closure and
+reject omission through the unchanged original census. Registry coverage alone
+does not qualify an installed tuple or discharge full-suite obligations.
+
 ## Nov22 factual context and upstream marker boundary
 
 `_context_facts` owns bounded facts, not source authority, grants or readiness.

@@ -332,6 +332,17 @@ unfinished. These are mandatory original obligations, not approved deferrals.
 
 ## Public contract
 
+The public-source census includes the packaged
+`netops.ansible.callback_plugins.netops_quiet.CallbackModule` entrypoint.
+Its companion operation requires `ansible-core` in the controller context
+(transitively `controller-python`), not native device-connection packages.
+Adding the quiet callback without declaring it caused `public-manifest-drift`:
+the census found 70 modules but the manifest declared 69. The declaration now
+covers that member; discovery, export validation, the seven companion areas and
+qualification requirements are unchanged. Removing the declaration must still
+fail the original public-source census. This is registry completeness, not an
+installed controller or platform qualification claim.
+
 ### Closed bootstrap contribution and separate Python layouts (source increment)
 
 `SetupMetadata.compose(native_bootstrap, publisher_setup)` now joins the existing
@@ -887,7 +898,7 @@ logged; no new telemetry backend or service is required.
 | mkdocstrings | native | pypi:mkdocstrings | >=0.25 | native.core |
 | mkdocs-autorefs | native | pypi:mkdocs-autorefs | >=1.0 | native.core |
 
-Registry/manifest digest: `a8db2f15a1e7ad047f75346fe4764c629d300f09d2f02062a149aa51c44042a7`.
+Registry/manifest digest: `ce3a216aae803d5b24add6058b579f9f5dca8fd83dea3f433d62b39ba3792a2b`.
 
 Exact export and reduced-mode requirements (native Python baseline also applies):
 

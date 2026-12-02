@@ -13,6 +13,15 @@ callback/configuration fallback. Configuration isolation, admission and owned
 cleanup are unchanged. Service-free API seam tests are not installed Linux or
 platform qualification; dependency ranges alone do not qualify a tuple.
 
+The worker's replacement environment **omits** `ANSIBLE_CALLBACKS_ENABLED`,
+even if the parent sets it. Ansible obtains its actual default empty callback
+list from the validated empty operation-owned `ansible.cfg`; an empty string
+override produces an empty plugin name on the observed 2.21.2 loader and fails
+before host admission. A string `[]` is not a substitute. The fixed quiet
+stdout plugin and explicit additional-callback disable remain in effect, with
+no inherited environment or user configuration fallback. Installed execution
+and platform qualification still require independent evidence.
+
 ## Worker cancellation outcome
 
 Recognized cancellation maps missing, unissued worker results to `cancelled`
@@ -1857,4 +1866,11 @@ The fixed isolated environment and `/` working directory are unchanged; user
 configuration is neither selected nor copied. A correctly suffixed file is
 required because Ansible rejects `ANSIBLE_CONFIG=/dev/null` before host admission.
 This correction alone does not qualify installed execution or I02/S02.
+
+The fixed runner explicitly trusts only its source-owned `{{ netops_handle }}`
+expression when `ansible.template.trust_as_template` exists. Older supported
+Ansible APIs without that attribute retain ordinary template handling; errors
+from an available API propagate rather than falling back. Inventory handles,
+device data and bootstrap inputs are never marked trusted. Controller imports
+remain lazy. Focused API-seam tests do not qualify installed execution.
 

@@ -328,7 +328,7 @@ def _launch_runner(
                 "LANG": "C.UTF-8", "PYTHONNOUSERSITE": "1",
                 "ANSIBLE_CONFIG": str(directory / "ansible.cfg"), "ANSIBLE_HOME": str(directory),
                 "ANSIBLE_LOCAL_TEMP": str(directory / "ansible-tmp"),
-                "ANSIBLE_LOAD_CALLBACK_PLUGINS": "0", "ANSIBLE_CALLBACKS_ENABLED": "",
+                "ANSIBLE_LOAD_CALLBACK_PLUGINS": "0",
             }, cwd="/", shell=False,
         )
 

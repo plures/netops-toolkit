@@ -22,6 +22,29 @@ def test_packaged_catalog_is_complete_and_topologically_ordered():
     assert registry.operation("netops.report.scheduler", "ReportScheduler").dependencies == ("jinja2",)
 
 
+def test_quiet_callback_requires_ansible_in_the_controller_context():
+    registry = DependencyRegistry.load()
+    callback = registry.operation("netops.ansible.callback_plugins.netops_quiet", "CallbackModule")
+    prerequisites = registry.ordered(callback.dependencies)
+    assert {entry.id for entry in prerequisites} == {"controller-python", "ansible-core"}
+    assert all(entry.context == "controller" for entry in prerequisites)
+    assert callback.tier == "companion"
+
+
+def test_missing_quiet_callback_declaration_is_rejected_by_public_census():
+    root = Path("netops") / "dependencies"
+    data = json.loads((root / "registry.json").read_text())
+    operations = json.loads((root / "operations.json").read_text())
+    qualification = json.loads((root / "qualification.json").read_text())
+    operations["operations"] = [
+        operation for operation in operations["operations"]
+        if operation["module"] != "netops.ansible.callback_plugins.netops_quiet"
+    ]
+    registry = DependencyRegistry.from_data(data, operations, qualification)
+    with pytest.raises(RegistryError, match="public-manifest-drift"):
+        registry.validate_public_sources(Path("netops"))
+
+
 @pytest.mark.parametrize("damage", ["cycle", "adapter", "collection-pip", "consumer", "duplicate"])
 def test_corrupt_registry_fails_closed(damage):
     root = Path("netops") / "dependencies"

@@ -1,5 +1,16 @@
 # Ansible source-example packaging contract
 
+## Fixed-template compatibility
+
+The programmatically loaded play copies the fixed source before marking only
+its literal `{{ netops_handle }}` expression with the public
+`ansible.template.trust_as_template` API. Attribute absence alone selects legacy
+handling for older supported controllers; import or trust-call failures do not
+silently downgrade. No inventory handle, device output or bootstrap input is
+trusted. Ansible remains an optional lazy import, with no minimum-version change.
+Existing raw-source runtime pins must reflect the installed runner bytes.
+Mock API checks are not installed action/admission qualification.
+
 ## Quiet callback compatibility
 
 The fixed runner registers its installed callback directory and selects
@@ -11,7 +22,13 @@ without a version guess, keyword retry or private queue-field mutation.
 Additional callbacks are disabled explicitly; safe results remain private
 broker messages, not stdout. The callback source joins the required installed
 runtime pins, preserving the existing fail-closed installation boundary.
-No launch environment, host admission, cancellation or cleanup semantics change.
+The replacement launch environment omits `ANSIBLE_CALLBACKS_ENABLED` rather
+than passing an empty string (or string `[]`). The observed Ansible 2.21.2
+loader treats an empty override as an empty plugin name and raises before
+host admission. The validated empty owned config supplies the actual default
+empty callback list. Parent callback settings are not inherited;
+`ANSIBLE_LOAD_CALLBACK_PLUGINS=0` and the queue's additional-callback disable
+remain explicit. Host admission, cancellation and cleanup semantics are unchanged.
 Source/seam checks do not replace fresh installed-package qualification.
 
 ## Operation-owned Ansible configuration

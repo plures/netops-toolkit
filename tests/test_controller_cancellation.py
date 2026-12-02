@@ -58,6 +58,8 @@ def test_runner_uses_owned_cfg_not_user_configuration(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setenv("ANSIBLE_CONFIG", "untrusted-user.cfg")
     monkeypatch.setenv("PYTHONPATH", "untrusted-user-modules")
+    monkeypatch.setenv("ANSIBLE_CALLBACKS_ENABLED", "untrusted_user_callback")
+    monkeypatch.setenv("ANSIBLE_LOAD_CALLBACK_PLUGINS", "1")
     monkeypatch.setattr(worker.subprocess, "Popen", lambda *args, **kwargs: calls.append(
         (args, kwargs),
     ))
@@ -66,6 +68,10 @@ def test_runner_uses_owned_cfg_not_user_configuration(monkeypatch, tmp_path):
     assert args[0][:4] == (sys.executable, "-I", "-m", "netops.ansible.controller_runner")
     assert launch["env"]["ANSIBLE_CONFIG"] == str(tmp_path / "ansible.cfg")
     assert launch["env"]["ANSIBLE_HOME"] == str(tmp_path)
+    # An empty env string becomes an empty plugin name on Ansible 2.21.2.
+    # The validated empty owned cfg must supply the actual default empty list.
+    assert "ANSIBLE_CALLBACKS_ENABLED" not in launch["env"]
+    assert launch["env"]["ANSIBLE_LOAD_CALLBACK_PLUGINS"] == "0"
     assert "PYTHONPATH" not in launch["env"]
     assert launch["cwd"] == "/" and launch["shell"] is False
     assert launch["pass_fds"] == (17,) and launch["close_fds"] is True
