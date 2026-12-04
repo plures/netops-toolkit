@@ -283,6 +283,65 @@ def test_clock_reversal_and_revocation_are_terminal():
         window.check()
 
 
+@pytest.mark.parametrize("invalid", [
+    float("nan"), float("inf"), float("-inf"), -0.01, 1000, True, "1000.0", None,
+])
+def test_invalid_clock_sample_permanently_revokes_window(invalid):
+    clock = Clock()
+    window = _BudgetWindow(clock, NONCE, D)
+    window.accept(ControllerBudget(NONCE, 10000, 10000), D)
+    clock.value = invalid
+    with pytest.raises(ProtocolError) as caught:
+        window.check()
+    assert caught.value.reason is c.ReasonCode.DEADLINE_EXCEEDED
+
+    clock.value = 1000.01
+    with pytest.raises(ProtocolError) as caught:
+        window.check()
+    assert caught.value.reason is c.ReasonCode.DEADLINE_EXCEEDED
+
+
+@pytest.mark.parametrize("failure", [RuntimeError("clock-port-failed"), KeyboardInterrupt()])
+def test_throwing_clock_revokes_window_without_replacing_original_failure(monkeypatch, failure):
+    clock = Clock()
+    window = _BudgetWindow(clock, NONCE, D)
+    window.accept(ControllerBudget(NONCE, 10000, 10000), D)
+
+    def broken():
+        raise failure
+
+    monkeypatch.setattr(clock, "monotonic", broken)
+    with pytest.raises(type(failure)) as caught:
+        window.check()
+    assert caught.value is failure
+
+    monkeypatch.setattr(clock, "monotonic", lambda: 1000.01)
+    with pytest.raises(ProtocolError) as caught:
+        window.check()
+    assert caught.value.reason is c.ReasonCode.DEADLINE_EXCEEDED
+
+
+@pytest.mark.parametrize("terminal", ["revoked", "expired", "reversed", "invalid"])
+def test_terminal_window_rejects_without_sampling_clock_again(monkeypatch, terminal):
+    clock = Clock()
+    window = _BudgetWindow(clock, NONCE, D)
+    window.accept(ControllerBudget(NONCE, 10000, 10000), D)
+    if terminal == "revoked":
+        window.revoke()
+    else:
+        clock.value = {"expired": 1010.0, "reversed": 999.0, "invalid": float("nan")}[terminal]
+        with pytest.raises(ProtocolError):
+            window.check()
+
+    def forbidden():
+        pytest.fail("terminal window sampled the clock")
+
+    monkeypatch.setattr(clock, "monotonic", forbidden)
+    with pytest.raises(ProtocolError) as caught:
+        window.check()
+    assert caught.value.reason is c.ReasonCode.DEADLINE_EXCEEDED
+
+
 @pytest.mark.parametrize("mode", [c.Mode.PREVIEW, c.Mode.CHECK])
 def test_controller_pure_mode_never_accesses_any_port(operation_request, plan, mode):
     selected = replace(operation_request, mode=mode)

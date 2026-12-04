@@ -1,5 +1,34 @@
 # Private controller implementation checkpoint (S02; not qualification)
 
+## Terminal relative-clock observation failure
+
+`controller_protocol._BudgetWindow.check` owns the shared local admission clock
+for the worker broker and host-channel requests. It now latches revocation before
+rethrowing any failed clock observation, including the existing protocol rejection
+of nonfinite, negative and non-float samples. A recovered clock cannot resume the
+same failed window. The existing reentrant lock serializes this latch with
+`accept`, `reduce` and `revoke`; no new timer, clock origin or authorization exists.
+Once revoked, `check` returns the existing `deadline-exceeded` rejection before
+sampling, preserving terminal shutdown even if the clock subsequently fails.
+The first thrown exception is not replaced, including cancellation exceptions.
+
+This belongs in the shared window rather than individual callers:
+`_HostChannel._dispatch`, `_pulse` and `_content` check it before entering their
+catch/revoke blocks; `_WorkerBroker._serve` also checks it before accept. Their
+existing failure handling is retained, but is no longer the sole owner of
+clock-failure revocation for other callers sharing the window. Original finite
+backwards-clock/expiry rejection and conservative readiness/request-start budget
+anchors remain unchanged. Host grants, revocation, recovery scope, outstanding
+remote-state reporting and owned descendant cleanup are untouched.
+
+The original S02 cross-clock contract (LLD §5, T13/T14/T30; FR-015/021/036,
+AC-006 and NFR-003) supplies the requirement. The regression additions use only
+an injected clock and the actual private window: invalid samples cannot recover,
+ordinary/cancellation exceptions retain identity, and terminal states cannot read
+the clock again. They are authored, not executed or accepted by the implementer.
+Independent tester/reviewer evidence and authentic installed platform/controller
+qualification remain required; no final gate or original DAG lock is discharged.
+
 ## Unique private occurrence handles
 
 `worker._parse_envelope` rejects repeated occurrence handles even when the

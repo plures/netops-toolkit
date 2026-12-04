@@ -1,5 +1,21 @@
 # `netops.ansible` — Ansible Integration
 
+## Terminal private controller clock failures
+
+The private controller budget window permanently revokes local admission when
+an established window observes an invalid clock value or its clock call raises.
+A later valid sample cannot revive that window. Invalid values retain the
+existing `deadline-exceeded` protocol reason; a thrown clock exception, including
+`KeyboardInterrupt`, is propagated unchanged after revocation. Already revoked
+windows reject with `deadline-exceeded` without calling the clock again, so
+another clock failure cannot obscure a terminal stop.
+
+Ready-nonce binding, original readiness/request-start anchors, shrinking budgets,
+host admission, cancellation and owned teardown remain unchanged. No wire field,
+consent lifetime, native default or supported platform tuple is added. Authored
+fake-clock regressions require independent execution/revert checks; this source
+increment is not real Ansible, Linux/WSL, Molecule or full S02 qualification.
+
 ## Explicit CLI and Textual adapters
 
 `netops ansible catalog --json` exposes the original `CapabilityCatalog`.

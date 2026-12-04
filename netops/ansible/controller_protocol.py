@@ -241,9 +241,15 @@ class _BudgetWindow:
 
     def check(self) -> float:
         with self._lock:
-            now = self._now()
+            if self._revoked:
+                _reject(c.ReasonCode.DEADLINE_EXCEEDED)
+            try:
+                now = self._now()
+            except BaseException:
+                self._revoked = True
+                raise
             if (
-                self._revoked or not self._accepted or now < self._last
+                not self._accepted or now < self._last
                 or now >= min(self._authorization, self._operation)
             ):
                 self._revoked = True
