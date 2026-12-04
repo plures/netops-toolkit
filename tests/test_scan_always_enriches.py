@@ -7,17 +7,38 @@ deep_enrich called. Period.
 from __future__ import annotations
 
 import json
+from unittest.mock import MagicMock
 
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def offline_scan(monkeypatch):
+    """Keep scan enrichment tests offline, including community discovery."""
+    device = MagicMock(side_effect=AssertionError("Unexpected device boundary"))
+    bastion = MagicMock(side_effect=AssertionError("Unexpected bastion scan"))
+    monkeypatch.setattr(
+        "netops.core.community.extract_communities_via_ssh",
+        MagicMock(return_value=([], None)),
+    )
+    monkeypatch.setattr("netops.core.community.CommunityRegistry", MagicMock())
+    monkeypatch.setattr("netops.core.connection.DeviceConnection", device)
+    monkeypatch.setattr("netops.core.bastion.active_bastion", lambda: None)
+    monkeypatch.setattr("netops.inventory.scan.scan_subnet_through_active_bastion", bastion)
+    yield
+    device.assert_not_called()
+    bastion.assert_not_called()
+
+
 @pytest.fixture
 def inv_file(tmp_path, monkeypatch):
-    """Provide a temp inventory file and patch the TUI module to use it."""
+    """Provide isolated inventory, default settings and inert logging."""
     inv_path = tmp_path / "inventory.json"
     inv_path.write_text(json.dumps({"devices": {}}))
     import netops.tui as tui_mod
     monkeypatch.setattr(tui_mod, "INVENTORY_FILE", inv_path)
+    monkeypatch.setattr(tui_mod, "load_settings", lambda: dict(tui_mod.DEFAULT_SETTINGS))
+    monkeypatch.setattr(tui_mod, "setup_logging", MagicMock(return_value=tmp_path / "netops.log"))
     return inv_path
 
 
