@@ -5,7 +5,9 @@ from __future__ import annotations
 import builtins
 import hashlib
 import json
+import re
 import socket
+import zlib
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
@@ -299,15 +301,193 @@ def test_remediation_device_text_cannot_be_executable_selection(product_policy, 
         service.preview(request, loaded)
 
 
-def test_native_report_pdf_is_real_or_truthfully_unavailable():
+def _native_pdf_objects(pdf):
+    """Read pydyf's native xref/object streams, not a general-purpose PDF parser."""
+    assert type(pdf) is bytes and pdf.startswith(b"%PDF-")
+    tail = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", pdf)
+    assert tail, "missing PDF trailer"
+
+    def number(data, key):
+        found = re.search(rb"/" + key + rb"\s+(\d+)\b", data)
+        assert found, key
+        return int(found[1])
+
+    def reference(data, key):
+        found = re.search(rb"/" + key + rb"\s+(\d+)\s+0\s+R\b", data)
+        assert found, key
+        return int(found[1])
+
+    def direct(offset, expected=None):
+        found = re.match(rb"(\d+)\s+0\s+obj\s*", pdf[offset:])
+        assert found and (expected is None or int(found[1]) == expected)
+        start = offset + found.end()
+        end = pdf.index(b"\nendobj", start)
+        return pdf[start:end]
+
+    def stream(data):
+        found = re.search(rb"\bstream\r?\n", data)
+        assert found
+        header = data[:found.start()]
+        length = number(header, b"Length")
+        raw = data[found.end():found.end() + length]
+        assert data[found.end() + length:].strip() == b"endstream"
+        if b"/Filter" in header:
+            assert re.search(rb"/Filter\s*/FlateDecode\b", header)
+            return zlib.decompress(raw)
+        return raw
+
+    offset = int(tail[1])
+    entries = {}
+    if pdf[offset:].startswith(b"xref"):
+        table, trailer = pdf[offset:].split(b"trailer", 1)
+        lines = table.splitlines()[1:]
+        first, count = map(int, lines.pop(0).split())
+        assert first == 0 and len(lines) == count
+        for index, line in enumerate(lines):
+            position, generation, state = line.split()
+            if state == b"n":
+                assert int(generation) == 0
+                entries[index] = (1, int(position), 0)
+        root = reference(trailer, b"Root")
+    else:
+        xref = direct(offset)
+        assert re.search(rb"/Type\s*/XRef\b", xref)
+        root = reference(xref, b"Root")
+        widths = re.search(rb"/W\s*\[([\d\s]+)\]", xref)
+        indices = re.search(rb"/Index\s*\[([\d\s]+)\]", xref)
+        assert widths and indices
+        widths = list(map(int, widths[1].split()))
+        indices = list(map(int, indices[1].split()))
+        assert len(widths) == 3 and len(indices) % 2 == 0
+        raw = stream(xref)
+        cursor = 0
+        for first, count in zip(indices[::2], indices[1::2]):
+            for index in range(first, first + count):
+                fields = []
+                for width in widths:
+                    fields.append(int.from_bytes(raw[cursor:cursor + width], "big"))
+                    cursor += width
+                if widths[0] == 0:
+                    fields[0] = 1
+                entries[index] = tuple(fields)
+        assert cursor == len(raw)
+
+    objects = {}
+
+    def resolve(index):
+        if index in objects:
+            return objects[index]
+        kind, position, slot = entries[index]
+        if kind == 1:
+            value = direct(position, index)
+        else:
+            assert kind == 2
+            container = resolve(position)
+            assert re.search(rb"/Type\s*/ObjStm\b", container)
+            raw = stream(container)
+            first = number(container, b"First")
+            pairs = list(map(int, raw[:first].split()))
+            count = number(container, b"N")
+            assert len(pairs) == 2 * count and 0 <= slot < count
+            assert pairs[2 * slot] == index
+            start = first + pairs[2 * slot + 1]
+            end = first + pairs[2 * slot + 3] if slot + 1 < count else len(raw)
+            assert first <= start < end <= len(raw)
+            value = raw[start:end].strip()
+        objects[index] = value
+        return value
+
+    catalog = resolve(root)
+    assert re.search(rb"/Type\s*/Catalog\b", catalog)
+    pages = reference(catalog, b"Pages")
+    count = _assert_native_pdf_page_tree(resolve, pages)
+    return count, objects, pages
+
+
+def _assert_native_pdf_page_tree(resolve, pages):
+    """Require reachable, nonempty pages rather than an orphaned page marker."""
+    def reference(data, key):
+        found = re.search(rb"/" + key + rb"\s+(\d+)\s+0\s+R\b", data)
+        assert found, key
+        return int(found[1])
+
+    visited = set()
+
+    def walk(index, parent=None):
+        assert index not in visited, "duplicate/cyclic page"
+        visited.add(index)
+        data = resolve(index)
+        if parent is not None:
+            assert reference(data, b"Parent") == parent
+        if re.search(rb"/Type\s*/Page\b", data):
+            assert b"/MediaBox" in data
+            content = resolve(reference(data, b"Contents"))
+            assert re.search(rb"\bstream\r?\n", content) and content.endswith(b"endstream")
+            return 1
+        assert re.search(rb"/Type\s*/Pages\b", data)
+        kids = re.search(rb"/Kids\s*\[([^\]]*)\]", data)
+        assert kids
+        refs = re.findall(rb"(\d+)\s+0\s+R\b", kids[1])
+        assert re.sub(rb"\d+\s+0\s+R\b", b"", kids[1]).strip() == b""
+        total = sum(walk(int(child), index) for child in refs)
+        count = re.search(rb"/Count\s+(\d+)\b", data)
+        assert count and total == int(count[1]) and total > 0
+        return total
+
+    return walk(pages)
+
+
+def test_native_report_pdf_is_real_or_truthfully_unavailable(tmp_path):
     try:
         pdf = generator.ReportGenerator().generate_pdf(report_fixture())
     except (ImportError, OSError) as error:
         # Optional unavailable capability is not PDF qualification. Guidance must be truthful.
         assert "PDF" in str(error) or "weasyprint" in str(error) or "library" in str(error)
         return
+    (tmp_path / "native-report.pdf").write_bytes(pdf)
     assert type(pdf) is bytes
     assert pdf.startswith(b"%PDF-")
     assert b"%%EOF" in pdf[-1024:]
-    assert b"/Type /Page" in pdf
+    # PDF 1.5+ permits page dictionaries inside FlateDecode object streams.
+    # Follow the trailer's actual catalog/page tree, not a raw serialization marker.
+    count, _, _ = _native_pdf_objects(pdf)
+    assert count > 0
     assert not pdf.startswith(b"<!DOCTYPE")
+
+
+@pytest.mark.parametrize("corruption", [
+    "header", "eof", "root", "xref", "page", "empty-tree", "count", "parent",
+])
+def test_native_report_pdf_structure_rejects_malformed_or_missing_page(corruption):
+    try:
+        pdf = generator.ReportGenerator().generate_pdf(report_fixture())
+    except (ImportError, OSError) as error:
+        assert "PDF" in str(error) or "weasyprint" in str(error) or "library" in str(error)
+        return
+    if corruption == "header":
+        pdf = b"NOTPDF" + pdf[6:]
+    elif corruption == "eof":
+        pdf = pdf[:pdf.rindex(b"%%EOF")]
+    elif corruption == "root":
+        pdf = pdf.replace(b"/Root ", b"/Lost ")
+    elif corruption == "xref":
+        pdf = re.sub(rb"startxref\s+\d+", b"startxref\n0", pdf)
+    else:
+        # Negative helper controls mutate only dictionaries read from authentic output.
+        # They never stand in for generator output in the qualification test.
+        _, objects, pages = _native_pdf_objects(pdf)
+        page = next(index for index, value in objects.items()
+                    if re.search(rb"/Type\s*/Page\b", value))
+        if corruption == "page":
+            del objects[page]
+        elif corruption == "empty-tree":
+            objects[pages] = b"<</Type /Pages/Kids []/Count 0>>"
+        elif corruption == "count":
+            objects[pages] = re.sub(rb"/Count\s+\d+", b"/Count 999", objects[pages])
+        else:
+            objects[page] = re.sub(rb"/Parent\s+\d+\s+0\s+R", b"/Parent 999 0 R", objects[page])
+        with pytest.raises((AssertionError, KeyError)):
+            _assert_native_pdf_page_tree(objects.__getitem__, pages)
+        return
+    with pytest.raises((AssertionError, KeyError, ValueError, zlib.error)):
+        _native_pdf_objects(pdf)
