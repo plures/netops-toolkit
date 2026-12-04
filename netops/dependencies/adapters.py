@@ -212,6 +212,20 @@ class LocalDependencyAdapter:
                 if len(found) != 1:
                     return self._result(entry, context, start, "missing", "collection-missing-or-ambiguous")
                 version = found[0]
+                if entry.probe == "ansible.netcommon":
+                    from ._collection_observation import _probe_plugin
+
+                    try:
+                        plugin_output = _probe_plugin(
+                            context.python, context.collection_paths, environment, deadline,
+                        )
+                    except TimeoutError:
+                        return self._result(entry, context, start, "blocked", "collection-plugin-timeout")
+                    except (OSError, ValueError):
+                        return self._result(entry, context, start, "blocked", "collection-plugin-unavailable")
+                    completed.stdout += plugin_output
+                    if len(completed.stdout) > 65536:
+                        return self._result(entry, context, start, "blocked", "probe-output-limit")
             else:
                 # Tool output is hashed, not exposed (runtime info can carry host details).
                 match = re.search(rb"\b(\d+(?:\.\d+)+)\b", completed.stdout)

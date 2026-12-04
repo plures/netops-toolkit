@@ -1,5 +1,21 @@
 # `netops.ansible` — Ansible Integration
 
+## Collection plugin readiness observations
+
+The public dependency probe and installed consume-only check require more than
+Galaxy's compatible `ansible.netcommon` version listing. Both additionally ask
+the selected isolated Python interpreter to resolve the required
+`ansible.netcommon.network_cli` connection plugin through Ansible's read-only
+documentation lookup. Its reported filename must match that plugin beneath a
+selected collection root; ambient-path resolution is rejected.
+
+Lookup uses fixed shell-free arguments, the original probe deadline and bounded
+output. Missing, malformed, oversized, expired or outside-context observations
+cannot produce reusable availability evidence; diagnostics never expose raw
+process output. No connection is opened and no action is run. Successful version
+and plugin observations remain factual availability only, not companion
+qualification or installed platform acceptance.
+
 ## Terminal private controller clock failures
 
 The private controller budget window permanently revokes local admission when

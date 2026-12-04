@@ -907,6 +907,17 @@ class _OfflineInstallation:
                                 if collection.name in value]
                 if observed != [collection.version]:
                         raise c.ContractError()
+                if collection.name == "ansible.netcommon":
+                    from ._collection_observation import _plugin_command, _validate_plugin_output
+
+                    paths = (str(target / "collections"),)
+                    raw = self._run(
+                        _plugin_command(managed, paths), target, clock, cancel, deadline,
+                    )
+                    try:
+                        _validate_plugin_output(raw, paths)
+                    except ValueError:
+                        raise c.ContractError() from None
             self._run((managed, "-I", "-B", "-c",
                   "from netops.ansible.action_plugins.netops_workflow import NetopsWorkflowAction;"
                   "from ansible.plugins.action import ActionBase;"
