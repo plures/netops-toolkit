@@ -49,7 +49,7 @@ from netops.ansible.policy.contracts import (
 
 from ._composition import ManagedLifecycleState
 from ._lifecycle import DependencyLifecycle, InstallOutcome
-from ._probe_catalog import PROBE_SYMBOLS
+from ._probe_catalog import PROBE_SYMBOLS, _version_requirement_valid
 
 __all__ = [
     "observe_probe", "RegistryError", "DependencyEntry", "PublicOperation",
@@ -356,6 +356,8 @@ class DependencyRegistry:
                 raise RegistryError("adapter-invalid")
             if value["probe"] not in PROBE_SYMBOLS[value["adapter"]]:
                 raise RegistryError("probe-unregistered")
+            if not _version_requirement_valid(value["adapter"], value["version"]):
+                raise RegistryError("version-requirement-invalid")
             if (value["adapter"] == "collection") != (value["kind"] == "galaxy"):
                 raise RegistryError("collection-not-pip")
             if value["kind"] not in ("pip", "python", "galaxy", "executable", "library", "runtime", "image", "platform"):

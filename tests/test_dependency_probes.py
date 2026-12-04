@@ -299,3 +299,65 @@ def test_selected_controller_cli_uses_consuming_python_not_path_tool(monkeypatch
     assert calls[0][0][:5] == [sys.executable, "-I", "-B", "-m", "ansible.cli.playbook"]
     assert calls[0][1]["shell"] is False
     assert calls[0][1]["env"]["PATH"] == selected.path
+
+
+@pytest.mark.parametrize(("observed", "status", "reason"), [
+    (6, "blocked", "version-mismatch"),
+    ("5.9", "blocked", "version-mismatch"),
+    ("6.0", "blocked", "version-mismatch"),
+    ("6.0.0", "blocked", "version-mismatch"),
+    ("6.0.1", "available", "functional-probe-passed"),
+])
+def test_strict_greater_than_is_enforced_on_consuming_module_observation(
+    monkeypatch, observed, status, reason,
+):
+    calls = []
+
+    class Process:
+        def __init__(self, command, **kwargs):
+            calls.append((command, kwargs))
+            self.stdout = io.BytesIO(json.dumps({"version": observed}).encode())
+            self.returncode = 0
+
+        def wait(self, timeout=None):
+            return self.returncode
+
+        def kill(self):
+            self.returncode = 1
+
+    monkeypatch.setattr("netops.dependencies.adapters.subprocess.Popen", Process)
+    selected = ConsumingContext(
+        "fixture-native", sys.platform, "fixture-architecture", sys.executable, "", "native",
+    )
+    entry = replace(DependencyRegistry.load().entry("pyyaml"), version=">6.0")
+    result = LocalDependencyAdapter({"native": selected}).probe(
+        entry, selected, time.monotonic() + 2.0,
+    )
+    assert result.status == status
+    assert result.reason == reason
+    assert result.context_digest == selected.digest
+    assert bool(result.evidence_digest) is (status == "available")
+    assert len(calls) == 1
+    assert calls[0][0][:4] == [selected.python, "-I", "-B", "-c"]
+    assert calls[0][1]["shell"] is False
+
+
+@pytest.mark.parametrize("requirement", [
+    "any-version", "functional-probe", ">6.0,", ">=6.0,unknown", "==" + "1" * 127,
+])
+def test_unenforceable_direct_probe_requirement_blocks_before_process_start(
+    monkeypatch, requirement,
+):
+    process = Mock(side_effect=AssertionError("Invalid registry version must not run a probe"))
+    monkeypatch.setattr("netops.dependencies.adapters.subprocess.Popen", process)
+    selected = ConsumingContext(
+        "fixture-native", sys.platform, "fixture-architecture", sys.executable, "", "native",
+    )
+    entry = replace(DependencyRegistry.load().entry("pyyaml"), version=requirement)
+    result = LocalDependencyAdapter({"native": selected}).probe(
+        entry, selected, time.monotonic() + 2.0,
+    )
+    assert result.status == "blocked"
+    assert result.reason == "version-requirement-invalid"
+    assert result.evidence_digest is None
+    process.assert_not_called()

@@ -1,5 +1,27 @@
 #  Dependency registry and readiness
 
+## Consuming-probe version requirements
+
+Registry version ranges use bounded numeric release clauses: `>=`, `<=`, `==`,
+`<` or `>`, separated by commas without spaces (for example `>6.0,<=7.0`).
+Every clause is enforced on the selected consuming probe's observed version;
+`6.0` and `6.0.0` both fail `>6.0`. These are numeric compatibility checks,
+not a general PEP 440 resolver or platform qualification.
+
+Unknown syntax and requirements longer than 128 characters fail registry loading
+with `version-requirement-invalid`. A directly supplied probe entry receives the
+same blocked reason before process creation; correct the registry requirement
+before retrying consuming-context verification. No success evidence is issued.
+The existing fixed descriptive markers remain adapter-specific:
+`functional-probe` for executables, `functional-render` for PDF,
+`qualification-required` for modules/collections/executables/runtimes,
+`exact-digest-required` for assets, and `actual-grant-receipt-required` for grants.
+They do not supply qualification, source authority or consent.
+
+This original I02 source correction supports FR-001/005/006/043 and
+AC-001/014. Its regression tests require independent execution; it does not
+qualify Linux, Ansible, Molecule, PDF or any installed controller tuple.
+
 For an operator-oriented walkthrough of the implemented commands, consent,
 readiness, controller limits and owned update/recovery/uninstall actions, see
 the [dependency setup and controller guide](../guides/setup-and-controller.md).

@@ -1,5 +1,30 @@
 # Dependency manifest and canonical public callables
 
+## Consuming-probe version enforcement
+
+The original I02 functional re-probe boundary now shares factual version syntax
+validation between `DependencyRegistry._from_data` and
+`LocalDependencyAdapter.probe`, through `_probe_catalog._version_requirement_valid`.
+Registry loading rejects unenforceable syntax; direct adapter callers cannot
+bypass that check with a constructed `DependencyEntry`. Invalid requirements
+produce `version-requirement-invalid` before child creation, without evidence.
+
+Numeric ranges are limited to 128 characters and comma-separated numeric
+`>=`, `<=`, `==`, `<`, `>` clauses. The adapter applies `_version_matches` to
+every numeric range, including a leading strict `>` that previously bypassed
+comparison. Existing zero-padded numeric release comparison is retained.
+Fixed descriptive observation markers are explicitly associated with their
+existing adapter kinds; arbitrary strings cannot silently waive version checks.
+This is validation of factual compatibility inputs, not a new policy authority
+or a PEP 440 implementation. Sources, installation, admission, activation,
+native defaults, deadlines and owned cleanup are unchanged.
+
+Regression cases cover both registry admission and direct consuming probes,
+including invalid marker/adapter combinations, syntax/length failures and
+below/equal/above strict bounds. Tests were authored, not executed by the source
+owner. FR-001/005/006/043 and AC-001/014 remain subject to independent proof;
+real Linux/Ansible/Molecule/PDF qualification and all final gates are unchanged.
+
 I01 owns the read-only packaged registry, operation manifest and dependency
 planning/probe adapters. See [component API](../../docs/api/dependencies.md)
 for prerequisites, qualification limits and generated catalog.

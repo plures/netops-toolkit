@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from ._context_program import _CONTEXT_PROGRAM
 from ._probe_catalog import CONTROLLER_TOOLS as _CONTROLLER_TOOLS
 from ._probe_catalog import MODULES as _MODULES
-from ._probe_catalog import PROBE_SYMBOLS
+from ._probe_catalog import PROBE_SYMBOLS, VERSION_OBSERVATIONS, _version_requirement_valid
 from ._probe_catalog import TOOLS as _TOOLS
 from .service import ConsumingContext, DependencyEntry, ProbeResult, observe_probe
 
@@ -103,6 +103,8 @@ class LocalDependencyAdapter:
             return self._result(entry, context, start, "unsupported", "platform-unsupported")
         if entry.probe not in PROBE_SYMBOLS.get(entry.adapter, frozenset()):
             return self._result(entry, context, start, "blocked", "probe-unregistered")
+        if not _version_requirement_valid(entry.adapter, entry.version):
+            return self._result(entry, context, start, "blocked", "version-requirement-invalid")
         if entry.adapter == "grant":
             # A caller-supplied grant label is not an authoritative OS receipt.
             return self._result(entry, context, start, "blocked", "platform-grant-unverified")
@@ -216,8 +218,8 @@ class LocalDependencyAdapter:
                 version = match.group(1).decode("ascii") if match else None
         except (ValueError, KeyError, TypeError, AttributeError):
             return self._result(entry, context, start, "blocked", "probe-receipt-invalid")
-        if entry.version.startswith((">=", "<", "==")):
-            if version is None or not _version_matches(version, entry.version):
+        if entry.version not in VERSION_OBSERVATIONS.get(entry.adapter, frozenset()):
+            if type(version) is not str or not _version_matches(version, entry.version):
                 return self._result(entry, context, start, "blocked", "version-mismatch")
         return self._result(entry, context, start, "available", "functional-probe-passed",
                             completed.stdout, version)

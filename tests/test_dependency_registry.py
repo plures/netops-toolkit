@@ -76,6 +76,33 @@ def test_qualification_cannot_be_fabricated_by_adding_version_ranges():
     assert not registry.is_qualified({"os": "Linux", "core": ">=2.16"})
 
 
+@pytest.mark.parametrize("requirement", [
+    "", "any-version", "functional-probe", ">=6.0,", "=>6.0",
+    ">=6.0,not-a-range", ">=" + "1" * 127,
+])
+def test_registry_rejects_unenforceable_module_version_requirements(requirement):
+    root = Path("netops") / "dependencies"
+    data = json.loads((root / "registry.json").read_text())
+    operations = json.loads((root / "operations.json").read_text())
+    qualification = json.loads((root / "qualification.json").read_text())
+    next(entry for entry in data["entries"] if entry["id"] == "pyyaml")["version"] = requirement
+    with pytest.raises(RegistryError, match="entry-invalid|version-requirement-invalid"):
+        DependencyRegistry.from_data(data, operations, qualification)
+
+
+def test_registry_accepts_strict_numeric_ranges_without_changing_observation_markers():
+    root = Path("netops") / "dependencies"
+    data = json.loads((root / "registry.json").read_text())
+    operations = json.loads((root / "operations.json").read_text())
+    qualification = json.loads((root / "qualification.json").read_text())
+    next(entry for entry in data["entries"] if entry["id"] == "pyyaml")["version"] = ">6.0,<=7.0"
+    registry = DependencyRegistry.from_data(data, operations, qualification)
+    assert registry.entry("pyyaml").version == ">6.0,<=7.0"
+    assert registry.entry("ping").version == "functional-probe"
+    assert registry.entry("native-pdf-libraries").version == "functional-render"
+    assert registry.entry("ansible.utils").version == "qualification-required"
+
+
 def test_generated_help_and_documentation_do_not_drift():
     registry = DependencyRegistry.load()
     documentation = Path("docs") / "api" / "dependencies.md"
