@@ -528,11 +528,12 @@ class DependencyRegistry:
         """Development drift check using AST, never import optional public modules."""
         exports = {}
         excluded = {"policy"}
+        declarations = {"netops.ansible.contracts", "netops.ansible.settings"}
         declared = {operation.module for operation in self.operations}
         for path in root.rglob("*.py"):
             relative = path.relative_to(root)
             module = ".".join((root.name, *relative.with_suffix("").parts))
-            if excluded.intersection(relative.parts) or path.name in ("contracts.py", "settings.py"):
+            if excluded.intersection(relative.parts) or module in declarations:
                 continue
             tree = ast.parse(path.read_text(encoding="utf-8-sig"))
             # Dependency implementation modules explicitly declare an empty

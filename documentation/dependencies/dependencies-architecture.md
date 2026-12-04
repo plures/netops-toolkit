@@ -1,5 +1,26 @@
 # Dependency manifest and canonical public callables
 
+## Extensible public-source census
+
+`DependencyRegistry.validate_public_sources` exempts the existing declaration
+modules `netops.ansible.contracts` and `netops.ansible.settings` by exact module
+identity, not by basename. A new root or nested `settings.py` or `contracts.py`
+with public operations therefore participates in the same manifest/export drift
+checks as any other extension module. Without this distinction, an unregistered
+extension was silently omitted, while registering it caused the complete
+module-set comparison to fail because its source was still skipped.
+
+The existing policy-subtree exemption and explicit empty private dependency
+surfaces are unchanged. The census remains static AST inspection: it does not
+import discovered modules, probe dependencies, install assets or issue consent.
+This is the original FR-001/043 and AC-001/014 registry-completeness aspect only,
+not full I01/I02 or installed-platform acceptance. New regressions use a
+`from_data`-validated custom registry and parse-only source fixtures with
+module-body import sentinels. They cover unregistered rejection, registered
+extension acceptance, export mismatch and the exact existing declaration
+exceptions. Tests, omission controls and final gates require independent
+execution; the source owner has not executed them.
+
 ## Consuming-probe version enforcement
 
 The original I02 functional re-probe boundary now shares factual version syntax

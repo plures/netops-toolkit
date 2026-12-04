@@ -1,5 +1,22 @@
 #  Dependency registry and readiness
 
+## Extension-module census
+
+The static public-source census checks extension modules independently of their
+filenames. A new `settings.py` or `contracts.py`, at the package root or in a
+nested component, must register its public operations like any other module.
+Unregistered modules or mismatched exports raise `public-manifest-drift`;
+registered extension modules are not omitted merely because of their basename.
+Only the existing `netops.ansible.contracts` and `netops.ansible.settings`
+declaration modules retain their exact exemptions, alongside the unchanged
+policy-subtree and explicitly empty private dependency surfaces.
+
+The check parses source without importing it and changes no dependency
+selection, consuming probes, native defaults, consent or installation behavior.
+This registry-completeness correction does not qualify a platform or complete
+I02 provisioning acceptance. Independent regression and final-gate execution
+remain required.
+
 ## Consuming-probe version requirements
 
 Registry version ranges use bounded numeric release clauses: `>=`, `<=`, `==`,
